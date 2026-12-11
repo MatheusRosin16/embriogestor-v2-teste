@@ -56,6 +56,7 @@ type GrupoProducao = {
   embrioesD7: number
   dt: number
   vt: number
+  fresco: number
 }
 
 function MiniChart({ valores, onMesClick }: { valores: number[]; onMesClick?: (mes: string) => void }) {
@@ -136,7 +137,6 @@ export function Dashboard({ db, onNavigate, onOpenProduction, onOpenMonth, filte
     return true
   }
 
-  const aspiracoes = db.aspiracoes.filter(a => dentroPeriodo(a.data) && dentroProfissional(a.clienteId))
   const producoes = db.producoes.filter(p => dentroPeriodo(p.data) && dentroProfissional(p.clienteId))
   const transferencias = db.transferencias.filter(t => dentroPeriodo(t.data) && dentroProfissional(t.clienteId))
 
@@ -147,10 +147,21 @@ export function Dashboard({ db, onNavigate, onOpenProduction, onOpenMonth, filte
   producoes.forEach(p => chavesOPU.add(chaveServico(p.clienteId, p.data)))
   const totalOPU = chavesOPU.size
 
-  // Oócitos têm como fonte oficial a Aspiração/OPU, não a Produção.
-  // Isso evita duplicações ou números desatualizados em produções manuais/legadas.
-  const oocitosViaveis = aspiracoes.reduce((s, a) => s + (a.geradaPelaProducao ? numero(a.oocitosViaveisInformados) : numero(a.grau1) + numero(a.grau2) + numero(a.grau3)), 0)
-  const oocitosTotais = aspiracoes.reduce((s, a) => s + (a.geradaPelaProducao ? numero(a.oocitosTotaisInformados) : numero(a.grau1) + numero(a.grau2) + numero(a.grau3) + numero(a.grau4)), 0)
+  // Oócitos da OPU vinculada à produção D7, uma vez por origem.
+  const origens = new Set<string>()
+  let oocitosViaveis = 0, oocitosTotais = 0
+  for (const p of producoes) {
+    const a = db.aspiracoes.find(a => a.id === p.origemAspiracaoId && a.clienteId === p.clienteId)
+    if (a) {
+      if (origens.has(a.id)) continue
+      origens.add(a.id)
+      oocitosViaveis += a.geradaPelaProducao ? numero(a.oocitosViaveisInformados) : numero(a.grau1)+numero(a.grau2)+numero(a.grau3)
+      oocitosTotais += a.geradaPelaProducao ? numero(a.oocitosTotaisInformados) : numero(a.grau1)+numero(a.grau2)+numero(a.grau3)+numero(a.grau4)
+    } else {
+      oocitosViaveis += numero(p.oocitosViaveis)
+      oocitosTotais += numero(p.oocitos)
+    }
+  }
   const embrioesD7 = producoes.reduce((s, p) => s + numero(p.embriõesD7), 0)
   const fresco = producoes.reduce((s, p) => s + numero(p.transferidosFresco), 0)
 
@@ -172,8 +183,8 @@ export function Dashboard({ db, onNavigate, onOpenProduction, onOpenMonth, filte
 
   const cards: Array<{ nome: string; valor: number | string; obs?: string; destino: PageId }> = [
     { nome: 'OPUs / Produções', valor: totalOPU, obs: 'Produções D7: 1 cliente + 1 data = 1 serviço', destino: 'producoes' },
-    { nome: 'Oócitos coletados (viáveis)', valor: oocitosViaveis, destino: 'aspiracoes' },
-    { nome: 'Oócitos coletados totais', valor: oocitosTotais, destino: 'aspiracoes' },
+    { nome: 'Oócitos coletados (viáveis)', valor: oocitosViaveis, destino: 'producoes' },
+    { nome: 'Oócitos coletados totais', valor: oocitosTotais, destino: 'producoes' },
     { nome: 'Embriões D7', valor: embrioesD7, destino: 'producoes' },
     { nome: 'Transferidos a fresco', valor: fresco, destino: 'transferencias' },
     { nome: 'Congelados DT', valor: congeladosDT, obs: 'Produzidos no período', destino: 'estoqueEmbrioes' },
@@ -215,6 +226,7 @@ export function Dashboard({ db, onNavigate, onOpenProduction, onOpenMonth, filte
           embrioesD7: 0,
           dt: 0,
           vt: 0,
+          fresco: 0,
         })
       }
       const grupo = grupos.get(chave)!
@@ -222,6 +234,7 @@ export function Dashboard({ db, onNavigate, onOpenProduction, onOpenMonth, filte
       grupo.embrioesD7 += numero(p.embriõesD7)
       grupo.dt += numero(p.congeladosDT)
       grupo.vt += numero(p.congeladosVT)
+      grupo.fresco += numero(p.transferidosFresco)
     })
     return Array.from(grupos.values())
       .sort((a, b) => String(b.data).localeCompare(String(a.data)))
@@ -237,19 +250,6 @@ export function Dashboard({ db, onNavigate, onOpenProduction, onOpenMonth, filte
   const abrirProducoesDoMes = (ano: string, mes: string) => {
     onOpenMonth(ano, mes)
   }
-
-  const alertas = useMemo(() => {
-    const semenBaixo = db.estoque.filter(item => dentroProfissional(item.clienteId) && numero(item.saldo) <= 2)
-    const producaoSemTouro = db.producoes.filter(item => dentroProfissional(item.clienteId) && !item.touroId)
-    const transferenciaSemDG = db.transferencias.filter(item => dentroProfissional(item.clienteId) && !String(item.diagnostico || '').trim())
-    const embriaoSemLocal = db.estoqueEmbrioes.filter(item => dentroProfissional(item.clienteId) && numero(item.quantidade) > 0 && (!String(item.botijao || '').trim() || !String(item.caneca || '').trim()))
-    return [
-      { nome: 'Sêmen com estoque baixo', valor: semenBaixo.length, obs: 'Partidas com saldo de 2 doses ou menos', destino: 'estoque' as PageId },
-      { nome: 'Produções sem touro', valor: producaoSemTouro.length, obs: 'Produções que precisam ter o touro informado', destino: 'producoes' as PageId },
-      { nome: 'Transferências sem diagnóstico', valor: transferenciaSemDG.length, obs: 'Transferências ainda sem DG registrado', destino: 'transferencias' as PageId },
-      { nome: 'Embriões sem localização completa', valor: embriaoSemLocal.length, obs: 'Itens em estoque sem botijão ou caneca', destino: 'estoqueEmbrioes' as PageId },
-    ]
-  }, [db])
 
   const rotuloProfissional = filtro.profissionalId==='TODOS' ? 'Todos os profissionais' : (profissionalSelecionado?.nome||'Profissional')
 
@@ -372,7 +372,7 @@ export function Dashboard({ db, onNavigate, onOpenProduction, onOpenMonth, filte
                   <div><span>Doadoras</span><b>{grupo.doadoras.size}</b></div>
                   <div><span>Embriões D7</span><b>{grupo.embrioesD7}</b></div>
                   <div><span>Congelados</span><b>{totalCong}</b></div>
-                  <div><span>Tipo</span><b>{tipo}</b></div>
+                  <div><span>A fresco</span><b>{grupo.fresco}</b></div><div><span>Tipo</span><b>{tipo}</b></div>
                 </button>
               )
             })}
@@ -380,23 +380,7 @@ export function Dashboard({ db, onNavigate, onOpenProduction, onOpenMonth, filte
         </article>
       </section>
 
-      <section className="panel dashboard-alerts-panel">
-        <div className="dashboard-section-head">
-          <div>
-            <h2>Alertas operacionais</h2>
-            <p>Pendências que merecem conferência no dia a dia do laboratório.</p>
-          </div>
-        </div>
-        <div className="dashboard-alerts-grid">
-          {alertas.map(alerta => (
-            <button type="button" className={`dashboard-alert-card ${alerta.valor > 0 ? 'has-alert' : 'ok'}`} key={alerta.nome} onClick={() => onNavigate(alerta.destino)}>
-              <span>{alerta.nome}</span>
-              <strong>{alerta.valor}</strong>
-              <small>{alerta.valor > 0 ? alerta.obs : 'Nenhuma pendência'}</small>
-            </button>
-          ))}
-        </div>
-      </section>
+
     </div>
   )
 }

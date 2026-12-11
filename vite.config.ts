@@ -31,18 +31,7 @@ export default defineConfig({
         skipWaiting: true,
         cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest}'],
-        runtimeCaching: [
-          {
-            urlPattern: ({request}) => request.destination === 'document',
-            handler: 'NetworkFirst',
-            options: {cacheName:'embriogestor-pages',networkTimeoutSeconds:3}
-          },
-          {
-            urlPattern: ({request}) => ['style','script','worker','image','font'].includes(request.destination),
-            handler: 'StaleWhileRevalidate',
-            options: {cacheName:'embriogestor-assets'}
-          }
-        ]
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024
       }
     })
   ],

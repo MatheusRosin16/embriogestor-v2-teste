@@ -21,6 +21,9 @@ export function AnaliseTouros({db}:{db:BancoEmbrioGestor}){
     // A unidade da análise passa a ser TOURO + PARTIDA.
     // Cliente não separa os resultados: a mesma partida usada em clientes diferentes é consolidada.
     const grupos=new Map<string,{touroId:string;partida:string;producaoIds:Set<string>;transferenciaIds:Set<string>}>()
+    const norm=(v:unknown)=>String(v??'').trim().replace(/\s+/g,' ').toUpperCase()
+    const identidade=(id:string)=>{const t=db.touros.find(x=>x.id===id);return t?JSON.stringify([norm(t.nome),norm(t.registro),norm(t.tipoSemen)]):id}
+    const chaveGrupo=(id:string,partida:string)=>JSON.stringify([identidade(id),norm(partida)])
     const chaveServico=(clienteId:string,data:string,touroId:string)=>`${clienteId}|${String(data||'').slice(0,10)}|${touroId}`
 
     const servicosValidos=db.servicosSemen.filter(ss=>ss.touroId&&noPeriodo(ss.data))
@@ -36,7 +39,7 @@ export function AnaliseTouros({db}:{db:BancoEmbrioGestor}){
       const chave=chaveServico(prod.clienteId,prod.data,prod.touroId!)
       const partidas=partidasPorServico.get(chave)||['Sem partida']
       partidas.forEach(partida=>{
-        const k=`${prod.touroId}|${partida}`
+        const k=chaveGrupo(prod.touroId!,partida)
         if(!grupos.has(k))grupos.set(k,{touroId:prod.touroId!,partida,producaoIds:new Set(),transferenciaIds:new Set()})
         grupos.get(k)!.producaoIds.add(prod.id)
       })
@@ -45,7 +48,7 @@ export function AnaliseTouros({db}:{db:BancoEmbrioGestor}){
     // Garante que uma partida registrada no serviço apareça mesmo se ainda não houver produção vinculada.
     servicosValidos.forEach(ss=>{
       const partida=String(ss.partida||'').trim()||'Sem partida'
-      const k=`${ss.touroId}|${partida}`
+      const k=chaveGrupo(ss.touroId,partida)
       if(!grupos.has(k))grupos.set(k,{touroId:ss.touroId,partida,producaoIds:new Set(),transferenciaIds:new Set()})
     })
 
@@ -53,9 +56,9 @@ export function AnaliseTouros({db}:{db:BancoEmbrioGestor}){
       const t=db.touros.find(x=>x.id===g.touroId)
       const prods=db.producoes.filter(p=>g.producaoIds.has(p.id))
       const prodIds=new Set(prods.map(p=>p.id))
-      const servicosDoGrupo=servicosValidos.filter(ss=>ss.touroId===g.touroId&&(String(ss.partida||'').trim()||'Sem partida')===g.partida)
+      const servicosDoGrupo=servicosValidos.filter(ss=>chaveGrupo(ss.touroId,String(ss.partida||'').trim()||'Sem partida')===chaveGrupo(g.touroId,g.partida))
       const chavesDoGrupo=new Set(servicosDoGrupo.map(ss=>chaveServico(ss.clienteId,ss.data,ss.touroId)))
-      const tes=db.transferencias.filter(x=>x.touroId===g.touroId&&noPeriodo(x.data)&&(
+      const tes=db.transferencias.filter(x=>identidade(x.touroId)===identidade(g.touroId)&&noPeriodo(x.data)&&(
         (x.origemProducaoId&&prodIds.has(x.origemProducaoId)) || chavesDoGrupo.has(chaveServico(x.clienteId,x.data,x.touroId))
       ))
 

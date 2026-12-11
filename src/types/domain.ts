@@ -122,6 +122,9 @@ export interface EstoqueEmbriaoItem {
   caneca?: string
   raque?: string
   opsId?: string // Identificação da OPS para vitrificação
+  opsAquecidaEm?: string
+  opsQuantidadeAquecida?: number
+  opsDescartados?: number
   posicao?: string
   origemProducaoId?: string
   entregue?: boolean

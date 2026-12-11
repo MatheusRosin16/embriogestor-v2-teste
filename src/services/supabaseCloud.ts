@@ -84,6 +84,8 @@ function saveSessionFromResponse(data:any){
   return s
 }
 export function signOutLocal(){
+  const user=getSession()?.user.id
+  if(user)localStorage.removeItem(`embriogestor2_offline_profile_${user}`)
   localStorage.removeItem(SUPABASE_SESSION_KEY)
   window.dispatchEvent(new CustomEvent('embrio-cloud-status'))
 }
@@ -240,7 +242,21 @@ export async function getMyProfile():Promise<PerfilAcesso|null>{
   const s=await validSession()
   const q=new URLSearchParams({user_id:`eq.${s.user.id}`,select:'user_id,owner_id,email,nome,role,requested_role,cliente_id,profissional_id,ativo,created_at',limit:'1'})
   const rows=await (await api(`/rest/v1/embrio_profiles?${q.toString()}`)).json()
-  return rows?.[0]||null
+  const profile:PerfilAcesso|null=rows?.[0]||null
+  const key=`embriogestor2_offline_profile_${s.user.id}`
+  if(profile?.ativo && profile.user_id===s.user.id) localStorage.setItem(key,JSON.stringify({profile,verifiedAt:Date.now()}))
+  else localStorage.removeItem(key)
+  return profile
+}
+
+export function getOfflineProfile():PerfilAcesso|null{
+  const user=getSession()?.user.id
+  if(!user)return null
+  try{
+    const saved=JSON.parse(localStorage.getItem(`embriogestor2_offline_profile_${user}`)||'null')
+    if(!saved||saved.profile?.user_id!==user||!saved.profile.ativo||Date.now()-saved.verifiedAt>7*86400000||!localStorage.getItem(`embriogestor2_novo_${user}`))return null
+    return saved.profile
+  }catch{return null}
 }
 
 export async function listProfiles():Promise<PerfilAcesso[]>{
@@ -277,6 +293,7 @@ export async function pushDatabase(db:BancoEmbrioGestor,{backup=true}:{backup?:b
   await validSession()
   const perfil=await getMyProfile()
   if(!perfil)throw new Error('Perfil de acesso não encontrado.')
+  if(!perfil.ativo)throw new Error('Acesso inativo.')
   if(perfil.role==='CLIENTE')throw new Error('Acesso de cliente é somente leitura.')
   const revision=Date.now()
   let remote:any

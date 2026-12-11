@@ -103,17 +103,34 @@ export function Transferencias({
     // Reverter a baixa anterior antes de recalcular a edição (sem descontar duas vezes).
     const anterior=t.id?db.transferencias.find(x=>x.id===t.id):undefined
     const congelado=(x?:Transferencia)=>x?.destino==='DT'||x?.destino==='VT'
-    if(anterior&&congelado(anterior)&&anterior.estoqueEmbriaoId){
+    if(anterior?.destino==='VT'&&db.estoqueEmbrioes.some(e=>e.id===anterior.estoqueEmbriaoId&&e.opsAquecidaEm)&&(item.destino!=='VT'||item.estoqueEmbriaoId!==anterior.estoqueEmbriaoId))return alert('Não altere a OPS de uma transferência já aquecida. Exclua o lançamento incorreto e registre novamente.')
+    if(anterior&&congelado(anterior)&&anterior.estoqueEmbriaoId&& !estoqueEmbrioes.some(e=>e.id===anterior.estoqueEmbriaoId&&e.opsAquecidaEm)){
       const idx=estoqueEmbrioes.findIndex(e=>e.id===anterior.estoqueEmbriaoId)
       if(idx>=0) estoqueEmbrioes[idx]={...estoqueEmbrioes[idx],quantidade:Number(estoqueEmbrioes[idx].quantidade||0)+1}
       movimentacoes=movimentacoes.filter(m=>!(m.tipo==='SAIDA_EMBRIAO'&&m.descricao?.includes(`[TE:${anterior.id}]`)))
     }
     if(congelado(item)){
-      const idx=estoqueEmbrioes.findIndex(e=>e.id===item.estoqueEmbriaoId&&e.clienteId===item.clienteId&&e.doadoraId===item.doadoraId&&e.touroId===item.touroId&&e.tipo===item.destino&&Number(e.quantidade)>0)
+      const idx=estoqueEmbrioes.findIndex(e=>e.id===item.estoqueEmbriaoId&&e.clienteId===item.clienteId&&e.doadoraId===item.doadoraId&&e.touroId===item.touroId&&e.tipo===item.destino&&(Number(e.quantidade)>0||(item.destino==='VT'&&!!e.opsAquecidaEm)))
       if(idx<0){alert('Selecione um congelamento com saldo disponível para esta doadora, touro e tipo.');return}
       const e=estoqueEmbrioes[idx]
+      if(item.destino==='VT'){
+        if(!e.opsId)return alert('Identifique a OPS no estoque antes de utilizar.')
+        const usadas=db.transferencias.filter(x=>x.id!==item.id&&x.destino==='VT'&&x.estoqueEmbriaoId===e.id).length
+        if(e.opsAquecidaEm){
+          if(usadas>=Number(e.opsQuantidadeAquecida||0)-Number(e.opsDescartados||0))return alert('OPS sem embriões disponíveis para registrar transferência.')
+        }else{
+          const qtd=Number(e.quantidade)
+          const resposta=prompt(`Aquecimento da OPS ${e.opsId}: ${qtd} embriões sairão do estoque. Quantos foram descartados?`,'0')
+          if(resposta===null)return
+          const descarte=Number(resposta)
+          if(!resposta.trim()||!Number.isInteger(descarte)||descarte<0||descarte>=qtd)return alert('Informe um descarte válido, deixando ao menos um embrião para esta transferência.')
+          estoqueEmbrioes[idx]={...e,quantidade:0,opsAquecidaEm:item.data,opsQuantidadeAquecida:qtd,opsDescartados:descarte}
+          movimentacoes.push({id:id('MOV'),data:new Date().toISOString(),tipo:'SAIDA_EMBRIAO',clienteId:e.clienteId,doadoraId:e.doadoraId,touroId:e.touroId,estoqueId:e.id,quantidade:qtd,descricao:`Aquecimento OPS ${e.opsId} — descarte ${descarte}`})
+        }
+      }else{
       estoqueEmbrioes[idx]={...e,quantidade:Number(e.quantidade)-1}
       movimentacoes.push({id:id('MOV'),data:new Date().toISOString(),tipo:'SAIDA_EMBRIAO',clienteId:item.clienteId,doadoraId:item.doadoraId,touroId:item.touroId,estoqueId:e.id,quantidade:1,descricao:`[TE:${item.id}] Transferência ${item.destino} — receptora ${item.receptora}`})
+      }
     }
 
     const transferencias=t.id
@@ -125,6 +142,7 @@ export function Transferencias({
   }
 
   function excluirTransferencia(t:Transferencia){
+    if(t.destino==='VT'&&db.estoqueEmbrioes.some(e=>e.id===t.estoqueEmbriaoId&&e.opsAquecidaEm)){if(confirm('Excluir somente o registro da transferência? A OPS continuará aquecida, sem retorno ao estoque.'))onChange({...db,transferencias:db.transferencias.filter(x=>x.id!==t.id)});return}
     const congelado=t.destino==='DT'||t.destino==='VT'
     const saidas=db.movimentacoes.filter(m=>m.tipo==='SAIDA_EMBRIAO'&&m.descricao?.includes(`[TE:${t.id}]`))
     if(congelado&&t.estoqueEmbriaoId&&saidas.length===0){
@@ -369,7 +387,7 @@ export function Transferencias({
           {(edit.destino==='DT'||edit.destino==='VT')&&<Field label="Data/origem do congelamento">
             <select value={edit.estoqueEmbriaoId||''} onChange={e=>setEdit({...edit,estoqueEmbriaoId:e.target.value})}>
               <option value="">Selecione a data do congelamento...</option>
-              {db.estoqueEmbrioes.filter(e=>e.clienteId===edit.clienteId&&e.doadoraId===edit.doadoraId&&e.touroId===edit.touroId&&e.tipo===edit.destino&&(Number(e.quantidade)>0||e.id===edit.estoqueEmbriaoId)).sort((a,b)=>String(b.data||'').localeCompare(String(a.data||''))).map(e=><option key={e.id} value={e.id}>{e.data?e.data.split('-').reverse().join('/'):'Sem data'} — {e.tipo} — saldo {e.quantidade} — {e.botijao||'sem botijão'}/{e.caneca||'sem caneca'}</option>)}
+              {db.estoqueEmbrioes.filter(e=>e.clienteId===edit.clienteId&&e.doadoraId===edit.doadoraId&&e.touroId===edit.touroId&&e.tipo===edit.destino&&(Number(e.quantidade)>0||e.id===edit.estoqueEmbriaoId||(e.tipo==='VT'&&!!e.opsAquecidaEm&&Number(e.opsQuantidadeAquecida||0)-Number(e.opsDescartados||0)>db.transferencias.filter(t=>t.destino==='VT'&&t.estoqueEmbriaoId===e.id).length))).sort((a,b)=>String(b.data||'').localeCompare(String(a.data||''))).map(e=><option key={e.id} value={e.id}>{e.data?e.data.split('-').reverse().join('/'):'Sem data'} — {e.tipo} {e.opsId||''} — {e.opsAquecidaEm?'Aquecida: registrar transferência':'saldo '+e.quantidade} — {e.botijao||'sem botijão'}/{e.caneca||'sem caneca'}</option>)}
             </select>
           </Field>}
 

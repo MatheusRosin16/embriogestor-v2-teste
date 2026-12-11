@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { IdentidadeEmpresa, NivelAcesso, PerfilAcesso } from '../types/domain'
 import {
-  consumeOAuthSessionFromUrl, fetchRemoteCompanyIdentity,getMyProfile,getSession,getSupabaseConfig,
+  consumeOAuthSessionFromUrl, fetchRemoteCompanyIdentity,getMyProfile,getOfflineProfile,getSession,getSupabaseConfig,
   signIn,signInWithGoogle,signOutLocal,signUp,oauthDisponivelNesteEndereco,requestPasswordReset,updatePassword
 } from '../services/supabaseCloud'
 
@@ -68,13 +68,18 @@ export function AuthGate({children}:{children:(perfil:PerfilAcesso)=>React.React
   async function carregar(){
     setLoading(true)
     try{
+      if(!navigator.onLine){
+        setPerfil(getOfflineProfile())
+        setMsg('Sem internet. Para liberar o acesso offline, entre online neste dispositivo.')
+        return
+      }
       const retorno=await consumeOAuthSessionFromUrl()
       if(retorno?.recovery){
         setPerfil(null)
         setRecuperandoSenha(true)
         return
       }
-      await fetchRemoteCompanyIdentity()
+      fetchRemoteCompanyIdentity().catch(()=>{})
       if(getSession()){
         const p=await getMyProfile()
         setPerfil(p)
@@ -83,7 +88,15 @@ export function AuthGate({children}:{children:(perfil:PerfilAcesso)=>React.React
     }catch(e:any){setMsg(e?.message||'Falha ao carregar acesso.')}
     finally{setLoading(false)}
   }
-  useEffect(()=>{carregar()},[])
+  useEffect(()=>{
+    carregar()
+    const revalidar=async()=>{
+      if(!getSession())return
+      try{setPerfil(await getMyProfile())}catch{if(!getSession())setPerfil(null)}
+    }
+    window.addEventListener('online',revalidar)
+    return()=>window.removeEventListener('online',revalidar)
+  },[])
 
   async function entrar(){
     setMsg('')
@@ -240,7 +253,7 @@ export function AuthGate({children}:{children:(perfil:PerfilAcesso)=>React.React
   if(!perfil||!perfil.ativo)return <div className="access-screen"><div className="access-card">
     <div className="access-company-identity compact">{marca}</div>
     <h2>Acesso aguardando liberação</h2>
-    <p>Seu cadastro existe, mas ainda precisa ser aprovado pelo administrador do EmbrioGestor.</p>
+    <p>{!navigator.onLine?'Acesso offline indisponível. Conecte-se à internet e entre novamente.':'Seu cadastro existe, mas ainda precisa ser aprovado pelo administrador do EmbrioGestor.'}</p>
     {perfil?.requested_role&&<div className="access-msg">Perfil solicitado: <strong>{nomeNivel(perfil.requested_role)}</strong></div>}
     <button className="access-primary" onClick={()=>{signOutLocal();location.reload()}}>Sair</button>
   </div></div>

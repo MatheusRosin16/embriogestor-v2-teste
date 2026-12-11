@@ -78,8 +78,18 @@ export function Aspiracoes({db,onChange,filtroPeriodo}:{db:BancoEmbrioGestor,onC
     return [...base.producoes,prod]
   }
 
+  function resolverDoadora(base:BancoEmbrioGestor, clienteId:string, valor:string){
+    if(!valor.startsWith('nova:')) return {base,doadoraId:valor}
+    const nome=valor.slice(5).trim()
+    const existente=base.doadoras.find(d=>d.clienteId===clienteId&&d.nome.trim().toLowerCase()===nome.toLowerCase())
+    if(existente)return {base,doadoraId:existente.id}
+    const doadoraId=id('DOA')
+    return {base:{...base,doadoras:[...base.doadoras,{id:doadoraId,clienteId,nome,status:'Ativo' as const}]},doadoraId}
+  }
   function salvar(a:Aspiracao){
     if(!a.clienteId||!a.doadoraId||!a.data)return alert('Informe data, cliente e doadora.')
+    const resolvida=resolverDoadora(db,a.clienteId,a.doadoraId)
+    a={...a,doadoraId:resolvida.doadoraId}
     const temClassificacao=n(a.grau1)+n(a.grau2)+n(a.grau3)+n(a.grau4)+n(a.grau5)>0
     const item={...a,
       grau1:n(a.grau1),grau2:n(a.grau2),grau3:n(a.grau3),grau4:n(a.grau4),grau5:n(a.grau5),
@@ -87,7 +97,7 @@ export function Aspiracoes({db,onChange,filtroPeriodo}:{db:BancoEmbrioGestor,onC
     }
     if(!item.id)item.id=id('ASP')
     const aspiracoes=a.id?db.aspiracoes.map(x=>x.id===a.id?item:x):[...db.aspiracoes,item]
-    const base={...db,aspiracoes}
+    const base={...resolvida.base,aspiracoes}
     const producoes=criarOuAtualizarProducao(base,item)
     onChange({...base,producoes})
     setUltimaSessao({clienteId:item.clienteId,data:item.data})
@@ -99,7 +109,9 @@ export function Aspiracoes({db,onChange,filtroPeriodo}:{db:BancoEmbrioGestor,onC
     if(!sessao.itens.length||sessao.itens.some(a=>!a.doadoraId))return alert('Selecione uma doadora em cada linha.')
     let base={...db,aspiracoes:[...db.aspiracoes],producoes:[...db.producoes]}
     for(const a of sessao.itens){
-      const item={...a,id:id('ASP'),clienteId:sessao.clienteId,data:sessao.data,grau1:n(a.grau1),grau2:n(a.grau2),grau3:n(a.grau3),grau4:n(a.grau4),grau5:n(a.grau5),geradaPelaProducao:false}
+      const resolvida=resolverDoadora(base,sessao.clienteId,a.doadoraId)
+      base=resolvida.base
+      const item={...a,doadoraId:resolvida.doadoraId,id:id('ASP'),clienteId:sessao.clienteId,data:sessao.data,grau1:n(a.grau1),grau2:n(a.grau2),grau3:n(a.grau3),grau4:n(a.grau4),grau5:n(a.grau5),geradaPelaProducao:false}
       base.aspiracoes.push(item)
       base={...base,producoes:criarOuAtualizarProducao(base,item)}
     }
@@ -166,7 +178,7 @@ export function Aspiracoes({db,onChange,filtroPeriodo}:{db:BancoEmbrioGestor,onC
       {sessao.itens.map((a,i)=><div key={i} className="calc-box" style={{marginTop:12}}>
         <div className="actions"><strong>Doadora {i+1}</strong><button className="btn small danger" disabled={sessao.itens.length===1} onClick={()=>setSessao({...sessao,itens:sessao.itens.filter((_,j)=>j!==i)})}>Remover</button></div>
         <div className="form-grid">
-          <Field label="Doadora"><SearchableSelect value={a.doadoraId} onChange={v=>setSessao({...sessao,itens:sessao.itens.map((x,j)=>j===i?{...x,doadoraId:v}:x)})} options={db.doadoras.filter(d=>d.clienteId===sessao.clienteId).map(d=>({value:d.id,label:d.nome}))} placeholder="Selecione a doadora"/></Field>
+          <Field label="Doadora"><SearchableSelect value={a.doadoraId} onChange={v=>setSessao({...sessao,itens:sessao.itens.map((x,j)=>j===i?{...x,doadoraId:v}:x)})} options={db.doadoras.filter(d=>d.clienteId===sessao.clienteId).map(d=>({value:d.id,label:d.nome}))} placeholder="Selecione a doadora"/><button type="button" className="btn small" disabled={!sessao.clienteId} onClick={()=>{const nome=prompt("Número da nova doadora")?.trim();if(nome)setSessao({...sessao,itens:sessao.itens.map((x,j)=>j===i?{...x,doadoraId:"nova:"+nome}:x)})}}>+ Nova doadora</button>{a.doadoraId.startsWith("nova:")&&<small>{a.doadoraId.slice(5)} — será cadastrada ao salvar</small>}</Field>
           {(['grau1','grau2','grau3','grau4','grau5'] as const).map((campo,j)=><Field key={campo} label={['G1','G2','G3','Desnudos','Atrésicos'][j]}><input type="number" min="0" value={a[campo]} onChange={e=>setSessao({...sessao,itens:sessao.itens.map((x,k)=>k===i?{...x,[campo]:n(e.target.value)}:x)})}/></Field>)}
         </div>
         <small>Total: {totalAspiracao(a)} | Viáveis: {viaveisAspiracao(a)}</small>
@@ -179,7 +191,7 @@ export function Aspiracoes({db,onChange,filtroPeriodo}:{db:BancoEmbrioGestor,onC
       <div className="form-grid" onKeyDown={handleEnterFlow}>
         <Field label="Data"><ClearableDateInput type="date" value={edit.data} onChange={e=>setEdit({...edit,data:e.target.value})}/></Field>
         <Field label="Cliente"><SearchableSelect value={edit.clienteId} onChange={v=>setEdit({...edit,clienteId:v,doadoraId:''})} options={db.clientes.map(c=>({value:c.id,label:c.nome,search:[c.propriedade,c.municipio,c.cpf].join(' ')}))} placeholder="Digite o nome do cliente"/></Field>
-        <Field label="Doadora"><SearchableSelect value={edit.doadoraId} onChange={v=>setEdit({...edit,doadoraId:v})} options={doadorasCliente.map(d=>({value:d.id,label:d.nome,search:[d.registro,d.raca,d.categoria].join(' ')}))} placeholder="Digite o número/nome da doadora"/></Field>
+        <Field label="Doadora"><SearchableSelect value={edit.doadoraId} onChange={v=>setEdit({...edit,doadoraId:v})} options={doadorasCliente.map(d=>({value:d.id,label:d.nome,search:[d.registro,d.raca,d.categoria].join(' ')}))} placeholder="Digite o número/nome da doadora"/><button type="button" className="btn small" disabled={!edit.clienteId} onClick={()=>{const nome=prompt("Número da nova doadora")?.trim();if(nome)setEdit({...edit,doadoraId:"nova:"+nome})}}>+ Nova doadora</button>{edit.doadoraId.startsWith("nova:")&&<small>{edit.doadoraId.slice(5)} — será cadastrada ao salvar</small>}</Field>
         <Field label="G1"><input type="number" min="0" value={edit.grau1} onChange={e=>setEdit({...edit,grau1:n(e.target.value)})}/></Field>
         <Field label="G2"><input type="number" min="0" value={edit.grau2} onChange={e=>setEdit({...edit,grau2:n(e.target.value)})}/></Field>
         <Field label="G3"><input type="number" min="0" value={edit.grau3} onChange={e=>setEdit({...edit,grau3:n(e.target.value)})}/></Field>

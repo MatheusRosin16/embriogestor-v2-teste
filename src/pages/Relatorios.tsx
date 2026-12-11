@@ -194,18 +194,20 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
 
     if(relatorio.tipo==='congelamento'){
       const prods=dados.prods.filter(p=>n(p.congeladosDT)+n(p.congeladosVT)>0)
-      const grupos=agruparData(prods)
+      const grupos=agruparData(prods.filter(p=>n(p.congeladosDT)>0))
       const g=prods.reduce((a,p)=>({dt:a.dt+n(p.congeladosDT),vt:a.vt+n(p.congeladosVT)}),{dt:0,vt:0})
       return <div className="legacy-report-sheet">{head}<h2 className="legacy-report-title">RELATÓRIO DE CONGELAMENTO DE EMBRIÕES</h2>
-        {!grupos.length&&<p>Nenhum congelamento cadastrado neste período.</p>}
+        {!prods.length&&<p>Nenhum congelamento cadastrado neste período.</p>}
         {grupos.map(([data,itens])=>{
           let dt=0,vt=0
           return <div key={data}><div className="legacy-date-title">DATA: {br(data)}</div>
             <table className="legacy-table"><thead><tr><th>Nº</th><th>DOADORA</th><th>RAÇA DOADORA</th><th>TOURO</th><th>RAÇA TOURO</th><th>DT</th><th>VT</th><th>TOTAL</th><th>OBS</th></tr></thead>
-            <tbody>{itens.map((p,i)=>{dt+=n(p.congeladosDT);vt+=n(p.congeladosVT);return <tr key={p.id}><td>{i+1}</td><td>{doadora(p.doadoraId)?.nome}</td><td>{racaD(p.doadoraId)}</td><td>{touro(p.touroId)?.nome}</td><td>{racaT(p.touroId)}</td><td>{p.congeladosDT}</td><td>{p.congeladosVT}</td><td>{n(p.congeladosDT)+n(p.congeladosVT)}</td><td>{p.obs||''}</td></tr>})}
+            <tbody>{itens.map((p,i)=>{dt+=n(p.congeladosDT);return <tr key={p.id}><td>{i+1}</td><td>{doadora(p.doadoraId)?.nome}</td><td>{racaD(p.doadoraId)}</td><td>{touro(p.touroId)?.nome}</td><td>{racaT(p.touroId)}</td><td>{p.congeladosDT}</td><td>—</td><td>{n(p.congeladosDT)}</td><td>{p.obs||''}</td></tr>})}
             <tr className="legacy-total"><td colSpan={5}>TOTAL DO DIA</td><td>{dt}</td><td>{vt}</td><td>{dt+vt}</td><td></td></tr></tbody></table>
           </div>
         })}
+        <h3>Congelamento VT por OPS</h3>
+        <table className="legacy-table"><thead><tr><th>DATA</th><th>DOADORA</th><th>TOURO</th><th>OPS</th><th>CONG.</th><th>AQUEC.</th><th>TE</th><th>DESC.</th><th>PEND.</th><th>SALDO</th></tr></thead><tbody>{prods.filter(p=>n(p.congeladosVT)>0).flatMap(p=>{const itens=db.estoqueEmbrioes.filter(e=>e.tipo==='VT'&&e.origemProducaoId===p.id);return itens.length?itens.map(e=>{const te=db.transferencias.filter(t=>t.destino==='VT'&&t.estoqueEmbriaoId===e.id).length;const aquec=n(e.opsQuantidadeAquecida);const desc=n(e.opsDescartados);return <tr key={e.id}><td>{br(p.data)}</td><td>{doadora(p.doadoraId)?.nome}</td><td>{touro(p.touroId)?.nome}</td><td>{e.opsId||'Não identificada'}</td><td>{n(e.quantidade)+aquec+n(e.quantidadeEntregue)+(e.opsAquecidaEm?0:te)}</td><td>{e.opsAquecidaEm?br(e.opsAquecidaEm):'—'}</td><td>{te}</td><td>{desc}</td><td>{Math.max(0,aquec-desc-te)}</td><td>{e.quantidade}</td></tr>}):[<tr key={p.id}><td>{br(p.data)}</td><td>{doadora(p.doadoraId)?.nome}</td><td>{touro(p.touroId)?.nome}</td><td>Sem OPS vinculada</td><td>{p.congeladosVT}</td><td colSpan={5}>Histórico não identificado</td></tr>]})}</tbody></table>
         {!!prods.length&&<div className="legacy-grand"><b>TOTAL NO PERÍODO:</b> DT {g.dt} | VT {g.vt} | Total {g.dt+g.vt}</div>}
         {obsRelatorio&&<div className="legacy-note"><b>OBSERVAÇÃO DO RELATÓRIO:</b> {obsRelatorio}</div>}<div className="client-signature"><span></span><b>ASSINATURA DO CLIENTE</b></div><Rodape/>
       </div>
