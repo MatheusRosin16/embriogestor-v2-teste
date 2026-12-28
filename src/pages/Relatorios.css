@@ -1,0 +1,31 @@
+.reports-donor-design .report-date-folders {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 9px;
+}
+.reports-donor-design .report-date-folder {
+  min-width: 0;
+  border: 1px solid #d7e1e7;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #fff;
+}
+.reports-donor-design .report-date-folder > .donor-client-button[aria-expanded="true"] {
+  background: #f5f8fa;
+  border-bottom: 1px solid #d7e1e7;
+}
+.reports-donor-design .report-date-folder .donor-client-main small {
+  white-space: normal;
+}
+.reports-donor-design .report-date-chevron {
+  color: #536a79;
+  font-size: 15px;
+}
+.reports-donor-design .report-current-stock {
+  width: 100%;
+  min-width: 0;
+}
+.reports-donor-design .report-current-stock .report-category-main small {
+  white-space: normal;
+}

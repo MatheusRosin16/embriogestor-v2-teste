@@ -5,34 +5,20 @@ import { ClearableDateInput } from '../components/ClearableDateInput'
 import { useMemo, useState } from 'react'
 import type { BancoEmbrioGestor, Transferencia } from '../types/domain'
 import { Modal, SearchBar } from '../components/CrudUI'
+import { dataRelatorio, quantidadeRelatorios, relatoriosPorData } from '../services/relatoriosPorData'
+import type { TipoPeriodoRelatorio as TipoPeriodo, TipoRelatorioDiario } from '../services/relatoriosPorData'
+import './Relatorios.css'
 
-type TipoPeriodo='dia'|'mes'|'ano'
-type TipoRelatorio='producao'|'congelamento'|'transferencia'|'estoques'
+type RelatorioSelecionado={clienteId:string;tipo:TipoRelatorioDiario;data:string}|{clienteId:string;tipo:'estoques'}
 
 const n=(v:any)=>Math.max(0,Number(v)||0)
-const br=(d?:string)=>d?d.split('-').reverse().join('/'):'—'
+const br=(d?:string)=>d?dataRelatorio(d).split('-').reverse().join('/'):'—'
 const pct=(a:number,b:number)=>b?Math.round(a/b*100)+'%':'0%'
 
 function periodoPadrao(tipo:TipoPeriodo){
   const h=new Date()
   const y=h.getFullYear(), m=String(h.getMonth()+1).padStart(2,'0'), d=String(h.getDate()).padStart(2,'0')
   return tipo==='dia'?`${y}-${m}-${d}`:tipo==='mes'?`${y}-${m}`:String(y)
-}
-
-function noPeriodo(data:string,tipo:TipoPeriodo,valor:string){
-  if(!data||!valor)return false
-  if(tipo==='dia')return data===valor
-  if(tipo==='mes')return data.startsWith(valor)
-  return data.startsWith(valor+'-')
-}
-
-function tituloPeriodo(tipo:TipoPeriodo,valor:string){
-  if(tipo==='dia')return br(valor)
-  if(tipo==='mes'){
-    const [a,m]=valor.split('-')
-    return `${m}/${a}`
-  }
-  return valor
 }
 
 export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriodo?:{periodo:'ANO'|'MES'|'TODOS',ano:string,mes:string}}){
@@ -42,9 +28,11 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
   const[periodo,setPeriodo]=useState(periodoInicial)
   const[obsRelatorio,setObsRelatorio]=useState('')
   const[nomeClienteRelatorio,setNomeClienteRelatorio]=useState('')
-  const[relatorio,setRelatorio]=useState<{clienteId:string;tipo:TipoRelatorio}|null>(null)
+  const[relatorio,setRelatorio]=useState<RelatorioSelecionado|null>(null)
   const[busca,setBusca]=useState('')
   const[clienteAberto,setClienteAberto]=useState<string|null>(null)
+  const[dataAberta,setDataAberta]=useState<{clienteId:string;data:string}|null>(null)
+  const porCliente=useMemo(()=>relatoriosPorData(db,tipoPeriodo,periodo),[db,tipoPeriodo,periodo])
   const empresa=db.identidadeEmpresa
   const nomeEmpresa=(empresa?.nome||'SÊMINNA - LABORATÓRIO DE REPRODUÇÃO ANIMAL').toUpperCase().replace(/[–—]/g,'-')
   const fantasia=empresa?.nomeFantasia||nomeEmpresa
@@ -55,6 +43,7 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
   function mudarTipo(v:TipoPeriodo){
     setTipoPeriodo(v)
     setPeriodo(periodoPadrao(v))
+    setDataAberta(null)
   }
 
   function clienteNome(id:string){return db.clientes.find(c=>c.id===id)?.nome||'—'}
@@ -69,14 +58,10 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
     return r?.abreviatura||t?.raca||''
   }
 
-  function datasUnicas(itens:{data:string}[]){return new Set(itens.map(x=>String(x.data||'').slice(0,10)).filter(Boolean)).size}
   function contagensCliente(clienteId:string){
-    const prods=db.producoes.filter(x=>x.clienteId===clienteId&&noPeriodo(x.data,tipoPeriodo,periodo))
-    const congelamentos=prods.filter(x=>n(x.congeladosDT)+n(x.congeladosVT)>0)
-    const transferencias=db.transferencias.filter(x=>x.clienteId===clienteId&&noPeriodo(x.data,tipoPeriodo,periodo))
+    const dias=porCliente.get(clienteId)||[]
     const temEstoque=db.estoque.some(x=>x.clienteId===clienteId)||db.estoqueEmbrioes.some(x=>x.clienteId===clienteId&&n(x.quantidade)>0)
-    const producao=datasUnicas(prods), congelamento=datasUnicas(congelamentos), transferencia=datasUnicas(transferencias), estoques=temEstoque?1:0
-    return {producao,congelamento,transferencia,estoques,total:producao+congelamento+transferencia+estoques}
+    return {dias,estoques:temEstoque?1:0,total:dias.reduce((s,d)=>s+quantidadeRelatorios(d),0)+(temEstoque?1:0)}
   }
   function secaoProducao(clienteId:string,data:string){
     const ano=String(data||'').slice(0,4)
@@ -93,40 +78,20 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
     return idx>=0?`SESSÃO ${idx+1}/${ano}`:`SESSÃO —/${ano}`
   }
 
-  const dados=useMemo(()=>{
-    if(!relatorio)return null
-    const cid=relatorio.clienteId
-    const prods=db.producoes.filter(x=>x.clienteId===cid&&noPeriodo(x.data,tipoPeriodo,periodo))
-    // Além das transferências já salvas, completa visualmente eventuais linhas automáticas
-    // antigas que estejam faltando. Isso preserva cada produção dividida pelo seu ID.
-    let tes=db.transferencias.filter(x=>x.clienteId===cid&&noPeriodo(x.data,tipoPeriodo,periodo))
-    const extras:any[]=[]
-    prods.forEach(p=>{
-      const desejado=n(p.transferidosFresco)
-      const existentes=tes.filter(t=>t.origemProducaoId===p.id&&t.destino==='Fresco').length
-      for(let i=existentes;i<desejado;i++)extras.push({
-        id:`REL_AUTO_${p.id}_${i}`,data:p.data,clienteId:p.clienteId,doadoraId:p.doadoraId,touroId:p.touroId||'',
-        origemProducaoId:p.id,receptora:'',embriãoEstagio:'',embriãoGrau:'',ovarioCL:'',destino:'Fresco',diagnostico:'',
-        obs:'',geradaPelaProducao:true
-      })
-    })
-    tes=[...tes,...extras].sort((a,b)=>{
-      const pa=db.producoes.find(p=>p.id===a.origemProducaoId),pb=db.producoes.find(p=>p.id===b.origemProducaoId)
-      return a.data.localeCompare(b.data)||(n(pa?.ordem)-n(pb?.ordem))||String(a.id).localeCompare(String(b.id))
-    })
-    return {prods,tes}
-  },[db,relatorio,tipoPeriodo,periodo])
+  const dados=relatorio&&relatorio.tipo!=='estoques'
+    ? (porCliente.get(relatorio.clienteId)?.find(d=>d.data===relatorio.data)||{data:relatorio.data,prods:[],tes:[]})
+    : relatorio?{data:'',prods:[],tes:[]}:null
 
   function agruparData<T extends {data:string;ordem?:number}>(itens:T[]){
     const mp=new Map<string,T[]>()
     ;[...itens].sort((a,b)=>a.data.localeCompare(b.data)||(n(a.ordem)-n(b.ordem))||itens.indexOf(a)-itens.indexOf(b)).forEach(x=>{
-      const arr=mp.get(x.data)||[];arr.push(x);mp.set(x.data,arr)
+      const data=dataRelatorio(x.data),arr=mp.get(data)||[];arr.push(x);mp.set(data,arr)
     })
     return [...mp.entries()]
   }
 
   function imprimir(){
-    const cliente=db.clientes.find(c=>c.id===relatorio?.clienteId);const fazenda=(nomeClienteRelatorio||cliente?.propriedade||cliente?.nome||'Fazenda').replace(/[\\/:*?"<>|]/g,'-');const data=periodo.replace(/[^0-9-]/g,'-');const tituloAnterior=document.title;document.title=`${fazenda}_${data}_${relatorio?.tipo||'Relatorio'}`;window.addEventListener('afterprint',()=>{document.title=tituloAnterior},{once:true});
+    const cliente=db.clientes.find(c=>c.id===relatorio?.clienteId);const fazenda=(nomeClienteRelatorio||cliente?.propriedade||cliente?.nome||'Fazenda').replace(/[\\/:*?"<>|]/g,'-');const data=(relatorio&&relatorio.tipo!=='estoques'?relatorio.data:periodoPadrao('dia')).replace(/[^0-9-]/g,'-');const tituloAnterior=document.title;document.title=`${fazenda}_${data}_${relatorio?.tipo||'Relatorio'}`;window.addEventListener('afterprint',()=>{document.title=tituloAnterior},{once:true});
     window.print()
   }
 
@@ -135,7 +100,8 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
     const cliente=db.clientes.find(c=>c.id===relatorio.clienteId)
     if(!cliente)return null
 
-    const dataProducao=relatorio.tipo==='producao'&&tipoPeriodo==='dia'&&dados.prods.length?dados.prods[0].data:''
+    const dataSelecionada=relatorio.tipo!=='estoques'?relatorio.data:''
+    const dataProducao=relatorio.tipo==='producao'?dataSelecionada:''
     const head=<>
       <div className="legacy-report-header modern-report-header">
         <div className="legacy-report-brand">{empresa?.logoDataUrl&&<img src={empresa.logoDataUrl} alt="Logo da empresa"/>}</div>
@@ -146,7 +112,7 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
             {cliente.propriedade&&<div className="report-meta-row"><b>PROPRIEDADE:</b><span>{cliente.propriedade}</span></div>}
             {cliente.municipio&&<div className="report-meta-row"><b>MUNICÍPIO:</b><span>{cliente.municipio}</span></div>}
             {relatorio.tipo==='producao'&&dataProducao&&<div className="report-meta-row report-meta-production"><b>DATA:</b><span>{br(dataProducao)}</span><b>SESSÃO:</b><span>{secaoProducao(cliente.id,dataProducao).replace('SESSÃO ','')}</span></div>}
-            {relatorio.tipo!=='producao'&&<div className="report-meta-row"><b>PERÍODO:</b><span>{tituloPeriodo(tipoPeriodo,periodo)}</span></div>}
+            {relatorio.tipo!=='producao'&&<div className="report-meta-row"><b>{relatorio.tipo==='estoques'?'POSIÇÃO ATUAL:':'DATA:'}</b><span>{br(dataSelecionada||periodoPadrao('dia'))}</span></div>}
           </div>
         </div>
       </div>
@@ -164,9 +130,9 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
         {!grupos.length&&<p>Nenhuma produção cadastrada neste período.</p>}
         {grupos.map(([data,itens])=>{
           const t=itens.reduce((a,p)=>({o:a.o+n(p.oocitos),v:a.v+n(p.oocitosViaveis),c:a.c+n(p.clivados),e:a.e+n(p.embriõesD7),f:a.f+n(p.transferidosFresco),dt:a.dt+n(p.congeladosDT),vt:a.vt+n(p.congeladosVT)}),{o:0,v:0,c:0,e:0,f:0,dt:0,vt:0})
-          const semen=db.servicosSemen.filter(s=>s.clienteId===cliente.id&&s.data===data)
+          const semen=db.servicosSemen.filter(s=>s.clienteId===cliente.id&&dataRelatorio(s.data)===data)
           return <div key={data}>
-            <div className="legacy-date-title">{tipoPeriodo==='dia'?<span>PRODUÇÃO</span>:<><span>DATA: {br(data)}</span><span>{secaoProducao(cliente.id,data)}</span></>}</div>
+            <div className="legacy-date-title"><span>PRODUÇÃO</span></div>
             <table className="legacy-table"><thead><tr>
               <th>Nº</th><th>DOADORA</th><th>RAÇA</th><th>TOURO</th><th>RAÇA</th>
               <th>OÓCITOS TOTAIS</th><th>OÓCITOS VIÁVEIS</th><th>CLIVAGEM</th><th>%CLIV</th>
@@ -189,7 +155,7 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
             </div>}
           </div>
         })}
-        {!!dados.prods.length&&<div className="legacy-grand"><b>TOTAL DO PERÍODO:</b> Oócitos totais {geral.o} | Viáveis {geral.v} | Clivados {geral.c} | Embriões D7 {geral.e} | Fresco {geral.f} | DT {geral.dt} | VT {geral.vt} | Total congelado {geral.dt+geral.vt}</div>}
+        {!!dados.prods.length&&<div className="legacy-grand"><b>TOTAL DO SERVIÇO:</b> Oócitos totais {geral.o} | Viáveis {geral.v} | Clivados {geral.c} | Embriões D7 {geral.e} | Fresco {geral.f} | DT {geral.dt} | VT {geral.vt} | Total congelado {geral.dt+geral.vt}</div>}
         {obsRelatorio&&<div className="legacy-note"><b>OBSERVAÇÃO DO RELATÓRIO:</b> {obsRelatorio}</div>}
         <Rodape/>
       </div>
@@ -211,7 +177,7 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
         })}
         <h3>Congelamento VT por OPS</h3>
         <table className="legacy-table"><thead><tr><th>DATA</th><th>DOADORA</th><th>TOURO</th><th>OPS</th><th>CONG.</th><th>AQUEC.</th><th>TE</th><th>DESC.</th><th>PEND.</th><th>SALDO</th></tr></thead><tbody>{prods.filter(p=>n(p.congeladosVT)>0).flatMap(p=>{const itens=db.estoqueEmbrioes.filter(e=>e.tipo==='VT'&&e.origemProducaoId===p.id);return itens.length?itens.map(e=>{const te=db.transferencias.filter(t=>t.destino==='VT'&&t.estoqueEmbriaoId===e.id).length;const aquec=n(e.opsQuantidadeAquecida);const desc=n(e.opsDescartados);return <tr key={e.id}><td>{br(p.data)}</td><td>{doadora(p.doadoraId)?.nome}</td><td>{touro(p.touroId)?.nome}</td><td>{e.opsId||'Não identificada'}</td><td>{n(e.quantidade)+aquec+n(e.quantidadeEntregue)+(e.opsAquecidaEm?0:te)}</td><td>{e.opsAquecidaEm?br(e.opsAquecidaEm):'—'}</td><td>{te}</td><td>{desc}</td><td>{Math.max(0,aquec-desc-te)}</td><td>{e.quantidade}</td></tr>}):[<tr key={p.id}><td>{br(p.data)}</td><td>{doadora(p.doadoraId)?.nome}</td><td>{touro(p.touroId)?.nome}</td><td>Sem OPS vinculada</td><td>{p.congeladosVT}</td><td colSpan={5}>Histórico não identificado</td></tr>]})}</tbody></table>
-        {!!prods.length&&<div className="legacy-grand"><b>TOTAL NO PERÍODO:</b> DT {g.dt} | VT {g.vt} | Total {g.dt+g.vt}</div>}
+        {!!prods.length&&<div className="legacy-grand"><b>TOTAL DO SERVIÇO:</b> DT {g.dt} | VT {g.vt} | Total {g.dt+g.vt}</div>}
         {obsRelatorio&&<div className="legacy-note"><b>OBSERVAÇÃO DO RELATÓRIO:</b> {obsRelatorio}</div>}<div className="client-signature"><span></span><b>ASSINATURA DO CLIENTE</b></div><Rodape/>
       </div>
     }
@@ -220,7 +186,7 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
       const porServico=new Map<string,{data:string;destino:string;itens:Transferencia[]}>()
       for(const t of dados.tes as Transferencia[]){
         const chave=chaveServicoTE(db,t)
-        const grupo=porServico.get(chave)||{data:t.data,destino:nomeDestinoTE(db,t),itens:[]}
+        const grupo=porServico.get(chave)||{data:dataRelatorio(t.data),destino:nomeDestinoTE(db,t),itens:[]}
         grupo.itens.push(t);porServico.set(chave,grupo)
       }
       const grupos=[...porServico.entries()].sort((a,b)=>a[1].data.localeCompare(b[1].data)||a[1].destino.localeCompare(b[1].destino,'pt-BR'))
@@ -239,7 +205,7 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
           <table className="legacy-table legacy-summary"><tbody><tr><th>TOTAL</th><th>PRENHAS</th><th>VAZIAS</th><th>% PRENHEZ</th></tr><tr><td>{itens.length}</td><td>{p}</td><td>{v}</td><td>{pct(p,av)}</td></tr></tbody></table>
           </div>
         })}
-        {!!dados.tes.length&&<div className="legacy-grand"><b>TOTAL DO PERÍODO:</b> {dados.tes.length} transferências | {prenhes} prenhas | {vazias} vazias | {pct(prenhes,avaliadas)} prenhez</div>}
+        {!!dados.tes.length&&<div className="legacy-grand"><b>TOTAL DO SERVIÇO:</b> {dados.tes.length} transferências | {prenhes} prenhas | {vazias} vazias | {pct(prenhes,avaliadas)} prenhez</div>}
         {obsRelatorio&&<div className="legacy-note"><b>OBSERVAÇÃO DO RELATÓRIO:</b> {obsRelatorio}</div>}<Rodape/>
       </div>
     }
@@ -268,21 +234,20 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
     return !q||txt.includes(q)
   })
 
-  const categorias:{tipo:TipoRelatorio;nome:string;descricao:string}[]=[
+  const categorias:{tipo:TipoRelatorioDiario;nome:string;descricao:string}[]=[
     {tipo:'producao',nome:'Produção',descricao:'Produção in vitro de embriões'},
     {tipo:'congelamento',nome:'Congelamento',descricao:'Embriões DT e VT'},
     {tipo:'transferencia',nome:'Transferência',descricao:'Transferências e diagnóstico'},
-    {tipo:'estoques',nome:'Estoques',descricao:'Sêmen e embriões disponíveis'},
   ]
 
   return <section className="reports-donor-design">
     <div className="panel">
-      <div className="panel-head"><div><h2>Relatórios</h2><p>Relatórios organizados por cliente e categoria.</p></div></div>
+      <div className="panel-head"><div><h2>Relatórios</h2><p>Abra o cliente e escolha a data do serviço.</p></div></div>
       <div className="toolbar"><SearchBar value={busca} onChange={setBusca} placeholder="Pesquisar cliente ou categoria de relatório"/></div>
 
       <div className="legacy-filter-row report-period-controls">
         <label><span>Tipo de período</span><select value={tipoPeriodo} onChange={e=>mudarTipo(e.target.value as TipoPeriodo)}><option value="dia">Dia</option><option value="mes">Mês</option><option value="ano">Ano</option></select></label>
-        <label><span>Período</span>{tipoPeriodo==='dia'&&<ClearableDateInput type="date" value={periodo} onChange={e=>setPeriodo(e.target.value)}/>} {tipoPeriodo==='mes'&&<ClearableDateInput type="month" value={periodo} onChange={e=>setPeriodo(e.target.value)}/>} {tipoPeriodo==='ano'&&<input type="number" min="2000" max="2100" value={periodo} onChange={e=>setPeriodo(e.target.value)}/>}</label>
+        <label><span>Período</span>{tipoPeriodo==='dia'&&<ClearableDateInput type="date" value={periodo} onChange={e=>{setPeriodo(e.target.value);setDataAberta(null)}}/>} {tipoPeriodo==='mes'&&<ClearableDateInput type="month" value={periodo} onChange={e=>{setPeriodo(e.target.value);setDataAberta(null)}}/>} {tipoPeriodo==='ano'&&<input type="number" min="2000" max="2100" value={periodo} onChange={e=>{setPeriodo(e.target.value);setDataAberta(null)}}/>}</label>
         <label className="legacy-obs"><span>Observação do relatório (opcional)</span><input value={obsRelatorio} onChange={e=>setObsRelatorio(e.target.value)} placeholder="Texto que aparecerá no relatório gerado."/></label>
       </div>
 
@@ -292,11 +257,34 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
           if(clienteAberto&&!busca&&!aberto)return null
           const cont=contagensCliente(c.id)
           return <div className={`donor-client-card ${aberto?'is-open':''}`} key={c.id}>
-            <button className="donor-client-button" onClick={()=>{if(!busca)setClienteAberto(aberto?null:c.id)}}>
+            <button className="donor-client-button" onClick={()=>{if(!busca){setClienteAberto(aberto?null:c.id);setDataAberta(null)}}}>
               <span className="donor-folder-icon">▰</span><span className="donor-client-main"><strong>{c.nome}</strong><small>{c.propriedade||c.municipio||'Cliente'}</small></span><span className="donor-folder-count">{cont.total}</span>
             </button>
-            {aberto&&<div className="donor-open-content"><div className="donor-open-head"><div><strong>{c.nome}</strong><span>{cont.total} relatório(s) disponível(is)</span></div>{!busca&&<button className="btn small" onClick={()=>setClienteAberto(null)}>Voltar aos clientes</button>}</div>
-              <div className="report-category-grid">{categorias.map(cat=>{const qtd=cont[cat.tipo];return <button key={cat.tipo} className="report-category-card" onClick={()=>{setNomeClienteRelatorio(c.nome);setRelatorio({clienteId:c.id,tipo:cat.tipo})}}><span className="report-category-icon">▰</span><span className="report-category-main"><strong>{cat.nome}</strong><small>{cat.descricao}</small></span><span className="donor-folder-count">{qtd}</span></button>})}</div>
+            {aberto&&<div className="donor-open-content"><div className="donor-open-head"><div><strong>{c.nome}</strong><span>{cont.total} relatório(s) disponível(is)</span></div>{!busca&&<button className="btn small" onClick={()=>{setClienteAberto(null);setDataAberta(null)}}>Voltar aos clientes</button>}</div>
+              <div className="report-date-folders">
+                {!cont.dias.length&&<div className="note-box">Nenhum serviço neste período.</div>}
+                {cont.dias.map(dia=>{
+                  const aberta=dataAberta?.clienteId===c.id&&dataAberta.data===dia.data
+                  const congelados=dia.prods.reduce((s,p)=>s+n(p.congeladosDT)+n(p.congeladosVT),0)
+                  const disponiveis={producao:dia.prods.length>0,congelamento:congelados>0,transferencia:dia.tes.length>0}
+                  return <div className="report-date-folder" key={dia.data}>
+                    <button type="button" className="donor-client-button" aria-expanded={aberta} onClick={()=>setDataAberta(aberta?null:{clienteId:c.id,data:dia.data})}>
+                      <span className="donor-folder-icon" aria-hidden="true">▰</span>
+                      <span className="donor-client-main"><strong>{br(dia.data)}</strong><small>{categorias.filter(cat=>disponiveis[cat.tipo]).map(cat=>cat.nome).join(' · ')}</small></span>
+                      <span className="donor-folder-count">{quantidadeRelatorios(dia)}</span>
+                      <span className="report-date-chevron" aria-hidden="true">{aberta?'▴':'▾'}</span>
+                    </button>
+                    {aberta&&<div className="report-category-grid">{categorias.filter(cat=>disponiveis[cat.tipo]).map(cat=>
+                      <button type="button" key={cat.tipo} className="report-category-card" onClick={()=>{setNomeClienteRelatorio(c.nome);setRelatorio({clienteId:c.id,tipo:cat.tipo,data:dia.data})}}>
+                        <span className="report-category-icon" aria-hidden="true">▰</span><span className="report-category-main"><strong>{cat.nome}</strong><small>{cat.descricao}</small></span>
+                      </button>
+                    )}</div>}
+                  </div>
+                })}
+                <button type="button" className="report-category-card report-current-stock" onClick={()=>{setNomeClienteRelatorio(c.nome);setRelatorio({clienteId:c.id,tipo:'estoques'})}}>
+                  <span className="report-category-icon" aria-hidden="true">▰</span><span className="report-category-main"><strong>Estoques atuais</strong><small>Sêmen e embriões disponíveis (independente da data)</small></span><span className="donor-folder-count">{cont.estoques}</span>
+                </button>
+              </div>
             </div>}
           </div>
         })}
@@ -304,7 +292,7 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
       {!clientesVisiveis.length&&<div className="note-box">Nenhum cliente encontrado.</div>}
     </div>
 
-    {relatorio&&<Modal title={`Relatório — ${clienteNome(relatorio.clienteId)}`} onClose={()=>setRelatorio(null)}>
+    {relatorio&&<Modal title={`Relatório — ${clienteNome(relatorio.clienteId)} — ${relatorio.tipo==='estoques'?'Estoque atual':br(relatorio.data)}`} onClose={()=>setRelatorio(null)}>
       <div className="legacy-filter-row no-print">
         <label><span>Cliente cadastrado (fonte dos dados)</span><input value={clienteNome(relatorio.clienteId)} disabled/></label>
         <label><span>Nome do cliente que aparecerá no relatório</span><input value={nomeClienteRelatorio} onChange={e=>setNomeClienteRelatorio(e.target.value)}/></label>
