@@ -1348,3 +1348,10 @@ body{min-width:320px}
   white-space: normal !important;
   visibility: visible !important;
 }
+
+
+/* Últimas produções: espaço para a taxa de clivagem sem cortar as colunas. */
+@media screen and (min-width:741px){
+  .dashboard-lower-grid{grid-template-columns:1fr}
+  .dashboard-recent-row{grid-template-columns:minmax(145px,1.4fr) repeat(6,minmax(67px,1fr))}
+}

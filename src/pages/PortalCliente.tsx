@@ -1,3 +1,4 @@
+import { diagnosticoPrenha, normalizarDiagnostico } from '../services/transferenciasEdicao'
 import { useMemo, useState } from 'react'
 import type { BancoEmbrioGestor, PerfilAcesso } from '../types/domain'
 
@@ -22,8 +23,8 @@ export function PortalCliente({db,perfil}:{db:BancoEmbrioGestor;perfil:PerfilAce
   const estEmb=db.estoqueEmbrioes.filter(x=>x.clienteId===cid&&!x.entregue&&(Number(x.quantidade)||0)>0)
   const estSemen=db.estoque.filter(x=>x.clienteId===cid)
   const viaveis=soma(prods,'oocitosViaveis'), d7=soma(prods,'embriõesD7')
-  const prenhes=transf.filter(x=>String(x.diagnostico).toLowerCase()==='positiva').length
-  const dg=transf.filter(x=>x.diagnostico&&x.diagnostico!=='Pendente').length
+  const prenhes=transf.filter(x=>diagnosticoPrenha(x.diagnostico)).length
+  const dg=transf.filter(x=>normalizarDiagnostico(x.diagnostico)&&normalizarDiagnostico(x.diagnostico)!=='Pendente').length
   const saldoSemen=soma(estSemen,'saldo'), saldoEmb=soma(estEmb,'quantidade')
   const nomeD=(id:string)=>db.doadoras.find(x=>x.id===id)?.nome||'—'
   const touro=(id?:string)=>db.touros.find(x=>x.id===id)
@@ -50,6 +51,6 @@ export function PortalCliente({db,perfil}:{db:BancoEmbrioGestor;perfil:PerfilAce
 
     <div className="panel client-readonly"><div className="panel-head"><div><h3>Produções</h3><p>Separadas por data, com produção por touro e total do serviço.</p></div></div>{prodsData.length?prodsData.map(([data,itens])=>{const grupos=Object.values(itens.reduce((m,p)=>{const k=p.touroId||'SEM';(m[k]??=[]).push(p);return m},{} as Record<string,typeof prods>));return <Pasta key={data} titulo={`Produção de ${fmtData(data)}`} subtitulo={`${itens.length} linha(s) • ${pct(soma(itens,'embriõesD7'),soma(itens,'oocitosViaveis'))} total`}><div className="table-wrap"><table><thead><tr><th>Doadora</th><th>Touro</th><th>Viáveis</th><th>D7</th><th>% Prod.</th><th>Fresco</th><th>DT</th><th>VT</th></tr></thead><tbody>{itens.map(p=><tr key={p.id}><td>{nomeD(p.doadoraId)}</td><td>{nomeT(p.touroId)}</td><td>{p.oocitosViaveis}</td><td>{p.embriõesD7}</td><td>{pct(p.embriõesD7,p.oocitosViaveis)}</td><td>{p.transferidosFresco}</td><td>{p.congeladosDT}</td><td>{p.congeladosVT}</td></tr>)}</tbody></table></div><div className="client-production-summary"><strong>PRODUÇÃO % (EMBRIÕES/OÓCITOS VIÁVEIS)</strong>{grupos.map((g,i)=><span key={i}>{nomeT(g[0]?.touroId)}: <b>{pct(soma(g,'embriõesD7'),soma(g,'oocitosViaveis'))}</b> ({soma(g,'embriõesD7')}/{soma(g,'oocitosViaveis')})</span>)}<span className="total">TOTAL: <b>{pct(soma(itens,'embriõesD7'),soma(itens,'oocitosViaveis'))}</b> ({soma(itens,'embriõesD7')}/{soma(itens,'oocitosViaveis')})</span></div></Pasta>}):<div className="empty-state">Nenhuma produção cadastrada.</div>}</div>
 
-    <div className="panel client-readonly"><div className="panel-head"><div><h3>Transferências</h3><p>Separadas por data de transferência.</p></div></div>{transfData.length?transfData.map(([data,itens])=><Pasta key={data} titulo={`Transferências de ${fmtData(data)}`} subtitulo={`${itens.length} transferência(s)`}><div className="table-wrap"><table><thead><tr><th>Doadora</th><th>Touro</th><th>Receptora</th><th>Estágio</th><th>Grau</th><th>Embrião</th><th>Diagnóstico</th></tr></thead><tbody>{itens.map(t=><tr key={t.id}><td>{nomeD(t.doadoraId)}</td><td>{nomeT(t.touroId)}</td><td>{t.receptora||'—'}</td><td>{t.embriãoEstagio||'—'}</td><td>{t.embriãoGrau||'—'}</td><td>{t.destino||'—'}</td><td>{t.diagnostico||'Pendente'}</td></tr>)}</tbody></table></div></Pasta>):<div className="empty-state">Nenhuma transferência cadastrada.</div>}</div>
+    <div className="panel client-readonly"><div className="panel-head"><div><h3>Transferências</h3><p>Separadas por data de transferência.</p></div></div>{transfData.length?transfData.map(([data,itens])=><Pasta key={data} titulo={`Transferências de ${fmtData(data)}`} subtitulo={`${itens.length} transferência(s)`}><div className="table-wrap"><table><thead><tr><th>Doadora</th><th>Touro</th><th>Receptora</th><th>Estágio</th><th>Grau</th><th>Embrião</th><th>Diagnóstico</th></tr></thead><tbody>{itens.map(t=><tr key={t.id}><td>{nomeD(t.doadoraId)}</td><td>{nomeT(t.touroId)}</td><td>{t.receptora||'—'}</td><td>{t.embriãoEstagio||'—'}</td><td>{t.embriãoGrau||'—'}</td><td>{t.destino||'—'}</td><td>{normalizarDiagnostico(t.diagnostico)||'Pendente'}</td></tr>)}</tbody></table></div></Pasta>):<div className="empty-state">Nenhuma transferência cadastrada.</div>}</div>
   </section>
 }

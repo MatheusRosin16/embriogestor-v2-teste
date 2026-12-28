@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { FechamentoMensal } from './FechamentoMensal'
 import type { BancoEmbrioGestor, Producao } from '../types/domain'
 import type { PageId } from '../components/Sidebar'
 
@@ -57,6 +58,8 @@ type GrupoProducao = {
   dt: number
   vt: number
   fresco: number
+  clivados: number
+  viaveis: number
 }
 
 function MiniChart({ valores, onMesClick }: { valores: number[]; onMesClick?: (mes: string) => void }) {
@@ -227,6 +230,8 @@ export function Dashboard({ db, onNavigate, onOpenProduction, onOpenMonth, filte
           dt: 0,
           vt: 0,
           fresco: 0,
+          clivados: 0,
+          viaveis: 0,
         })
       }
       const grupo = grupos.get(chave)!
@@ -235,6 +240,8 @@ export function Dashboard({ db, onNavigate, onOpenProduction, onOpenMonth, filte
       grupo.dt += numero(p.congeladosDT)
       grupo.vt += numero(p.congeladosVT)
       grupo.fresco += numero(p.transferidosFresco)
+      grupo.clivados += numero(p.clivados)
+      grupo.viaveis += numero(p.oocitosViaveis)
     })
     return Array.from(grupos.values())
       .sort((a, b) => String(b.data).localeCompare(String(a.data)))
@@ -340,6 +347,8 @@ export function Dashboard({ db, onNavigate, onOpenProduction, onOpenMonth, filte
         ))}
       </section>
 
+      <FechamentoMensal key={filtro.ano+"|"+filtro.periodo+"|"+filtro.mes} db={db} producoes={db.producoes.filter(p=>dentroProfissional(p.clienteId))} anoInicial={filtro.ano} mesInicial={filtro.periodo==="MES"?filtro.mes:String(new Date().getMonth()+1).padStart(2,"0")} anos={anosDisponiveis} profissional={rotuloProfissional}/>
+
       <section className="dashboard-lower-grid">
         <article className="panel dashboard-chart-panel">
           <div className="dashboard-section-head">
@@ -370,6 +379,7 @@ export function Dashboard({ db, onNavigate, onOpenProduction, onOpenMonth, filte
                     <span>{dataBR(grupo.data)}</span>
                   </div>
                   <div><span>Doadoras</span><b>{grupo.doadoras.size}</b></div>
+                  <div><span>% Clivagem</span><b>{percentual(grupo.clivados, grupo.viaveis)}</b></div>
                   <div><span>Embriões D7</span><b>{grupo.embrioesD7}</b></div>
                   <div><span>Congelados</span><b>{totalCong}</b></div>
                   <div><span>A fresco</span><b>{grupo.fresco}</b></div><div><span>Tipo</span><b>{tipo}</b></div>

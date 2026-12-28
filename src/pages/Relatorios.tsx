@@ -1,6 +1,9 @@
+import { normalizarDiagnostico, diagnosticoPrenha, diagnosticoVazia } from '../services/transferenciasEdicao'
+import { compararReceptoras } from '../services/transferenciasEdicao'
+import { chaveServicoTE, nomeDestinoTE, dataDiagnosticoComum } from '../services/transferenciasLote'
 import { ClearableDateInput } from '../components/ClearableDateInput'
 import { useMemo, useState } from 'react'
-import type { BancoEmbrioGestor } from '../types/domain'
+import type { BancoEmbrioGestor, Transferencia } from '../types/domain'
 import { Modal, SearchBar } from '../components/CrudUI'
 
 type TipoPeriodo='dia'|'mes'|'ano'
@@ -214,18 +217,25 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
     }
 
     if(relatorio.tipo==='transferencia'){
-      const grupos=agruparData(dados.tes)
-      const diagOk=(x:any)=>['positiva','prenhe'].includes(String(x.diagnostico||'').toLowerCase())
-      const diagNeg=(x:any)=>['negativa','vazia'].includes(String(x.diagnostico||'').toLowerCase())
+      const porServico=new Map<string,{data:string;destino:string;itens:Transferencia[]}>()
+      for(const t of dados.tes as Transferencia[]){
+        const chave=chaveServicoTE(db,t)
+        const grupo=porServico.get(chave)||{data:t.data,destino:nomeDestinoTE(db,t),itens:[]}
+        grupo.itens.push(t);porServico.set(chave,grupo)
+      }
+      const grupos=[...porServico.entries()].sort((a,b)=>a[1].data.localeCompare(b[1].data)||a[1].destino.localeCompare(b[1].destino,'pt-BR'))
+      const diagOk=(x:any)=>diagnosticoPrenha(x.diagnostico)
+      const diagNeg=(x:any)=>diagnosticoVazia(x.diagnostico)
       const prenhes=dados.tes.filter(diagOk).length,vazias=dados.tes.filter(diagNeg).length
       const avaliadas=prenhes+vazias
       return <div className="legacy-report-sheet">{head}<h2 className="legacy-report-title">PLANILHA DE TRANSFERÊNCIA DE EMBRIÕES</h2>
         {!grupos.length&&<p>Nenhuma transferência cadastrada neste período.</p>}
-        {grupos.map(([data,itens])=>{
+        {grupos.map(([chave,{data,destino,itens}])=>{
           const p=itens.filter(diagOk).length,v=itens.filter(diagNeg).length,av=p+v
-          return <div key={data}><div className="legacy-date-title">DATA: {br(data)}</div>
+          const dg=dataDiagnosticoComum(itens)
+          return <div key={chave}><div className="legacy-date-title">DATA: {br(data)} — {destino} | DIAGNÓSTICO: {dg.mista?[...new Set(itens.map(t=>br(t.dataDiagnostico)))].join(', '):br(dg.valor)}</div>
           <table className="legacy-table"><thead><tr><th>Nº</th><th>DOADORA</th><th>RAÇA DOADORA</th><th>TOURO</th><th>RAÇA TOURO</th><th>ESTÁGIO D7</th><th>GRAU D7</th><th>RECEPTORA</th><th>OVÁRIO + CL</th><th>EMBRIÃO</th><th>DIAGNÓSTICO</th><th>OBSERVAÇÕES</th></tr></thead>
-          <tbody>{itens.map((t,i)=><tr key={t.id}><td>{i+1}</td><td>{doadora(t.doadoraId)?.nome}</td><td>{racaD(t.doadoraId)}</td><td>{touro(t.touroId)?.nome}</td><td>{racaT(t.touroId)}</td><td>{t.embriãoEstagio}</td><td>{t.embriãoGrau}</td><td>{t.receptora}</td><td>{t.ovarioCL}</td><td>{t.destino==='Fresco'?'FRESCO':t.destino}</td><td>{t.diagnostico||'Pendente'}</td><td>{/^Transferência gerada automaticamente|^Transferência a fresco originada da Produção/i.test(t.obs||'')?'':t.obs||''}</td></tr>)}</tbody></table>
+          <tbody>{[...itens].sort(compararReceptoras).map((t,i)=><tr key={t.id}><td>{i+1}</td><td>{doadora(t.doadoraId)?.nome}</td><td>{racaD(t.doadoraId)}</td><td>{touro(t.touroId)?.nome}</td><td>{racaT(t.touroId)}</td><td>{t.embriãoEstagio}</td><td>{t.embriãoGrau}</td><td>{t.receptora}</td><td>{t.ovarioCL}</td><td>{t.destino==='Fresco'?'FRESCO':t.destino}</td><td>{normalizarDiagnostico(t.diagnostico)||'Pendente'}</td><td>{/^Transferência gerada automaticamente|^Transferência a fresco originada da Produção/i.test(t.obs||'')?'':t.obs||''}</td></tr>)}</tbody></table>
           <table className="legacy-table legacy-summary"><tbody><tr><th>TOTAL</th><th>PRENHAS</th><th>VAZIAS</th><th>% PRENHEZ</th></tr><tr><td>{itens.length}</td><td>{p}</td><td>{v}</td><td>{pct(p,av)}</td></tr></tbody></table>
           </div>
         })}

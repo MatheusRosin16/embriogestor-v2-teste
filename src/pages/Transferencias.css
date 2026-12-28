@@ -1,0 +1,152 @@
+/* Edição rápida de transferências: estilos locais, sem alterar os outros módulos. */
+.transfer-date-design .te-edicao-status,
+.transfer-date-design .te-edicao-barra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px;
+  font-size: 13px;
+  color: #36546b;
+}
+.transfer-date-design .te-edicao-status {
+  border: 1px solid #d4e1eb;
+  background: #f1f7fb;
+  border-radius: 10px;
+  margin: 10px 0;
+}
+.transfer-date-design .te-edicao-barra .actions,
+.transfer-date-design .te-edicao-status .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.transfer-date-design .te-edicao-wrap {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin-top: 0;
+}
+.transfer-date-design .te-edicao-tabela {
+  width: max-content;
+  min-width: 100%;
+}
+.transfer-date-design .te-edicao-tabela th,
+.transfer-date-design .te-edicao-tabela td {
+  padding: 6px 8px;
+  vertical-align: middle;
+}
+.transfer-date-design .te-edicao-tabela th { white-space: nowrap; }
+.transfer-date-design .te-edicao-tabela td:nth-child(2),
+.transfer-date-design .te-edicao-tabela td:nth-child(3) { min-width: 110px; }
+.transfer-date-design .te-edicao-tabela input,
+.transfer-date-design .te-edicao-tabela select {
+  font: inherit;
+  font-size: 14px;
+  color: #17384f;
+  box-sizing: border-box;
+  background-color: #fff;
+  border: 1px solid #cbd8e2;
+  border-radius: 7px;
+  padding: 7px 8px;
+  min-height: 38px;
+  width: 100%;
+}
+.transfer-date-design .te-edicao-tabela select { min-width: 78px; padding-right: 24px; }
+.transfer-date-design .te-edicao-tabela td:nth-child(1) { min-width: 112px; }
+.transfer-date-design .te-edicao-tabela td:nth-child(8) { min-width: 142px; }
+.transfer-date-design .te-edicao-tabela td:nth-child(9) { min-width: 152px; }
+.transfer-date-design .te-edicao-tabela td:nth-child(10) { min-width: 175px; }
+.transfer-date-design .te-edicao-tabela td:nth-child(11) { min-width: 220px; }
+.transfer-date-design .te-edicao-tabela .embrio-clearable-date { gap: 3px !important; }
+.transfer-date-design .te-edicao-tabela .embrio-clearable-date button {
+  min-height: 32px !important;
+  padding: 4px 6px !important;
+  font-size: 12px !important;
+}
+.transfer-date-design .te-edicao-tabela .te-linha-pendente { background: #fff9e9; }
+.transfer-date-design .te-edicao-tabela .te-tipo { white-space: nowrap; }
+.transfer-date-design .te-edicao-tabela input:focus,
+.transfer-date-design .te-edicao-tabela select:focus { outline: 2px solid #5591bb; outline-offset: 1px; }
+.transfer-date-design .te-edicao-barra button:disabled { opacity: .5; cursor: default; }
+.transfer-date-design .te-edicao-rodape { border-top: 1px solid #e0e8ee; }
+@media (max-width: 740px) {
+  .transfer-date-design .te-edicao-tabela input,
+  .transfer-date-design .te-edicao-tabela select,
+  .transfer-date-design .te-edicao-tabela button { font-size: 16px !important; min-height: 44px; }
+  .transfer-date-design .te-edicao-tabela .embrio-clearable-date button { min-height: 44px !important; font-size: 16px !important; }
+  .transfer-date-design .te-edicao-barra,
+  .transfer-date-design .te-edicao-status { align-items: stretch; flex-direction: column; }
+  .transfer-date-design .te-edicao-barra .actions,
+  .transfer-date-design .te-edicao-status .actions { width: 100%; }
+  .transfer-date-design .te-edicao-barra .actions button,
+  .transfer-date-design .te-edicao-status .actions button { flex: 1 1 auto; min-height: 44px; }
+}
+/* Mantém a identificação da receptora visível enquanto a tabela rola de lado. */
+.transfer-date-design .te-edicao-tabela th:first-child,
+.transfer-date-design .te-edicao-tabela td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  background: #fff;
+  box-shadow: 1px 0 0 #e0e8ee;
+}
+.transfer-date-design .te-edicao-tabela th:first-child { background: #eef5fa; }
+.transfer-date-design .te-edicao-tabela .te-linha-pendente td:first-child { background: #fff9e9; }
+
+/* Formulário do serviço e planilha de lançamento em lote. */
+.te-data-servico { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:10px; border-bottom:1px solid #e0e8ee; background:#f7fafc; }
+.te-data-servico>.field { flex:0 1 300px; min-width:0; }
+.te-data-servico small { display:block; margin-bottom:6px; color:#805b22; }
+.te-servico-campos { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; align-items:start; margin:12px 0; }
+.te-selecao { width:100%; min-width:0; }
+.te-selecao>input { width:100%; min-width:0; border:1px solid #cbd8e2; background:#fff; border-radius:7px; padding:8px; min-height:40px; }
+.te-selecao-lista { max-height:180px; overflow:auto; background:#fff; border:1px solid #cbd8e2; border-radius:7px; margin-top:4px; }
+.te-selecao-lista button { display:block; width:100%; text-align:left; white-space:normal; background:#fff; border:0; border-bottom:1px solid #e7edf2; padding:8px; cursor:pointer; color:#17384f; }
+.te-selecao-lista button:hover,.te-selecao-lista button:focus { background:#eef5fa; }
+.te-selecao-lista span { display:block; padding:8px; color:#657986; font-size:12px; }
+.te-nova-tabela td { vertical-align:top!important; }
+.transfer-date-design .te-nova-tabela td:nth-child(2), .transfer-date-design .te-nova-tabela td:nth-child(3) { width:185px; min-width:185px; max-width:185px; }
+.transfer-date-design .te-nova-tabela td:nth-child(5) { width:300px; min-width:300px; max-width:300px; }
+.transfer-date-design .te-nova-tabela td:nth-child(8),.transfer-date-design .te-nova-tabela td:nth-child(9) { min-width:110px; }
+.te-outro-produtor { display:flex; align-items:center; gap:5px; margin-top:4px; font-size:12px; }
+.te-nova-tabela .te-outro-produtor input[type=checkbox] { width:17px; min-height:17px; height:17px; flex:0 0 17px; }
+.te-ops-box { display:grid; gap:10px; background:#fff7e6; border:1px solid #e3d3aa; border-radius:9px; padding:12px; margin:12px 0; }
+.te-ops-box input { max-width:180px; }
+.te-erro { color:#962b2b; background:#fff3f2; border:1px solid #e9bcb8; padding:12px; border-radius:8px; margin:12px 0; }
+@media(max-width:740px) {
+ .te-data-servico>.field { flex:1 1 100%; }
+ .te-servico-campos { grid-template-columns:1fr; }
+ .te-selecao-lista button { min-height:44px; }
+}
+.transfer-date-design .te-edicao-tabela:not(.te-nova-tabela) td:nth-child(9) { min-width:160px; }
+.transfer-date-design .te-edicao-tabela:not(.te-nova-tabela) td:nth-child(10) { min-width:225px; }
+.transfer-date-design .te-edicao-tabela:not(.te-nova-tabela) td:nth-child(11) { min-width:130px; }
+
+/* A prévia permanece editável na tela e imprime os valores sem controles. */
+.te-relatorio-servico { margin-top:12px; }
+.te-report-table td { vertical-align:top!important; }
+.transfer-date-design .te-report-table td:nth-child(2),
+.transfer-date-design .te-report-table td:nth-child(4) { min-width:160px; width:160px; max-width:160px; }
+.transfer-date-design .te-report-table td:nth-child(3),
+.transfer-date-design .te-report-table td:nth-child(5),
+.transfer-date-design .te-report-table td:nth-child(8),
+.transfer-date-design .te-report-table td:nth-child(9),
+.transfer-date-design .te-report-table td:nth-child(10),
+.transfer-date-design .te-report-table td:nth-child(11) { min-width:80px!important; }
+.transfer-date-design .te-report-table td:nth-child(13) { min-width:170px; }
+.transfer-date-design .te-report-table td:nth-child(14) { min-width:200px; }
+.transfer-date-design .te-report-table td:nth-child(15) { min-width:260px; max-width:260px; }
+.te-print-value { display:none; }
+@media print {
+ .te-print-value { display:inline!important; }
+ .te-screen-input { display:none!important; }
+ .te-relatorio-print-head { display:block!important; font-weight:700; font-size:9px; padding:4px 0; }
+ .transfer-date-design .te-report-table td,
+ .transfer-date-design .te-report-table th { min-width:0!important; max-width:none!important; width:auto!important; position:static!important; box-shadow:none!important; }
+ .transfer-date-design .te-report-table { width:100%!important; table-layout:auto!important; }
+ .transfer-date-design .te-report-table input { min-height:0!important; height:auto!important; }
+}

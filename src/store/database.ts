@@ -1,3 +1,4 @@
+import { normalizarDiagnostico } from '../services/transferenciasEdicao'
 import { queueLocalChange } from '../services/offlineQueue'
 import type { BancoEmbrioGestor, Raca, MaterialLaboratorio } from '../types/domain'
 
@@ -159,6 +160,8 @@ export function normalizar(data:any):BancoEmbrioGestor{
   for(const k of listas){
     if(Array.isArray(data?.[k])) (base as any)[k]=data[k]
   }
+  base.transferencias=base.transferencias.map(t=>({...t,diagnostico:normalizarDiagnostico(t.diagnostico)}))
+  base.relatoriosTransferenciaEditaveis=(base.relatoriosTransferenciaEditaveis||[]).map(r=>({...r,linhas:(r.linhas||[]).map(l=>({...l,diagnostico:normalizarDiagnostico(l.diagnostico)}))}))
   const materiaisExistentes=new Map((base.materiaisLaboratorio||[]).map(m=>[m.id,m]))
   for(const m of MATERIAIS_LAB_PADRAO) if(!materiaisExistentes.has(m.id)) materiaisExistentes.set(m.id,{...m})
   base.materiaisLaboratorio=[...materiaisExistentes.values()]

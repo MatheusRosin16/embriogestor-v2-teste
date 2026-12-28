@@ -1,0 +1,43 @@
+.dashboard-fechamento{min-width:0}
+.fechamento-controles{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:16px}
+.fechamento-controles .field{min-width:140px;flex:1}
+.fechamento-controles .btn{min-height:40px}
+.fechamento-titulo{display:flex;gap:12px;align-items:center;margin-bottom:16px;color:#173f61}
+.fechamento-titulo img{max-height:58px;max-width:100px;object-fit:contain}
+.fechamento-titulo h3{font-size:19px;margin:5px 0;text-transform:capitalize}
+.fechamento-titulo span,.fechamento-nota{font-size:12px;color:#647985}
+.fechamento-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:14px}
+.fechamento-kpis>div{background:#f5f9fc;border:1px solid #dce8ef;border-radius:10px;padding:14px;min-width:0}
+.fechamento-kpis span{display:block;color:#526d80;font-size:12px}
+.fechamento-kpis strong{display:block;margin-top:6px;font-size:25px;color:#173f61}
+.fechamento-tabela{overflow-x:auto;width:100%;max-width:100%}
+.fechamento-tabela table{min-width:640px}
+.fechamento-tabela td:not(:first-child),.fechamento-tabela th:not(:first-child){text-align:center}
+.fechamento-tabela tfoot{background:#edf4f8}
+.fechamento-nota{margin:12px 0 0;line-height:1.4}
+@media(max-width:740px){
+  .fechamento-controles .field{min-width:110px}
+  .fechamento-controles .btn{width:100%;min-height:44px}
+  .fechamento-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fechamento-kpis>div:first-child{grid-column:1/-1}
+}
+@media print{
+  body.fechamento-mensal-print .app> :not(.main),
+  body.fechamento-mensal-print .main> :not(.content),
+  body.fechamento-mensal-print .dashboard-page> :not(.dashboard-fechamento),
+  body.fechamento-mensal-print .dashboard-fechamento> :not(.fechamento-relatorio){display:none!important}
+  body.fechamento-mensal-print,
+  body.fechamento-mensal-print #root,
+  body.fechamento-mensal-print .app,
+  body.fechamento-mensal-print .main,
+  body.fechamento-mensal-print .content,
+  body.fechamento-mensal-print .dashboard-page,
+  body.fechamento-mensal-print .dashboard-fechamento{display:block!important;position:static!important;margin:0!important;padding:0!important;width:100%!important;max-width:none!important;min-width:0!important;overflow:visible!important;height:auto!important;background:#fff!important}
+  body.fechamento-mensal-print .fechamento-relatorio,body.fechamento-mensal-print .fechamento-relatorio *{visibility:visible!important}
+  body.fechamento-mensal-print .fechamento-kpis{grid-template-columns:repeat(5,minmax(0,1fr));break-inside:avoid}
+  body.fechamento-mensal-print .fechamento-kpis>div:first-child{grid-column:auto}
+  body.fechamento-mensal-print .fechamento-tabela{overflow:visible!important}
+  body.fechamento-mensal-print .fechamento-tabela table{min-width:0!important;width:100%!important;font-size:10pt}
+  body.fechamento-mensal-print .fechamento-tabela tr{break-inside:avoid}
+  body.fechamento-mensal-print .fechamento-tabela thead{display:table-header-group}
+}

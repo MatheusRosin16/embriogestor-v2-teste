@@ -1,3 +1,4 @@
+import { diagnosticoPrenha, diagnosticoVazia, normalizarDiagnostico } from '../services/transferenciasEdicao'
 import { ClearableDateInput } from '../components/ClearableDateInput'
 import { useMemo, useState } from 'react'
 import type { BancoEmbrioGestor } from '../types/domain'
@@ -69,9 +70,9 @@ export function AnaliseTouros({db}:{db:BancoEmbrioGestor}){
       const fresco=prods.reduce((s,p)=>s+n(p.transferidosFresco),0)
       const dt=prods.reduce((s,p)=>s+n(p.congeladosDT),0)
       const vt=prods.reduce((s,p)=>s+n(p.congeladosVT),0)
-      const dgAvaliadas=tes.filter(x=>x.diagnostico&&x.diagnostico!=='Pendente')
-      const prenhes=dgAvaliadas.filter(x=>String(x.diagnostico).toLowerCase()==='positiva').length
-      const negativas=dgAvaliadas.filter(x=>String(x.diagnostico).toLowerCase()==='negativa').length
+      const dgAvaliadas=tes.filter(x=>normalizarDiagnostico(x.diagnostico)&&normalizarDiagnostico(x.diagnostico)!=='Pendente')
+      const prenhes=dgAvaliadas.filter(x=>diagnosticoPrenha(x.diagnostico)).length
+      const negativas=dgAvaliadas.filter(x=>diagnosticoVazia(x.diagnostico)).length
       const raca=db.racas.find(r=>r.id===t?.racaId)
 
       return {id:`${g.touroId}|${g.partida}`,touro:t?.nome||'Touro não encontrado',partida:g.partida,
@@ -128,7 +129,7 @@ export function AnaliseTouros({db}:{db:BancoEmbrioGestor}){
             <th>Touro</th><th>Partida</th><th>Raça</th><th>Tipo sêmen</th>
             <th>Produções</th><th>Viáveis</th><th>Clivados</th><th>% Cliv.</th>
             <th>D7</th><th>% Prod.</th><th>Fresco</th><th>DT</th><th>VT</th>
-            <th>Transferências</th><th>DG avaliadas</th><th>Prenhes</th><th>Negativas</th><th>% Prenhez</th>
+            <th>Transferências</th><th>DG avaliadas</th><th>Prenhas</th><th>Vazias</th><th>% Prenhez</th>
           </tr></thead>
           <tbody>
             {linhas.map(x=><tr key={x.id}>

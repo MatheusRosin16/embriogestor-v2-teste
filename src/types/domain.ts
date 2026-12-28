@@ -111,6 +111,7 @@ export interface EstoqueSemenItem {
 }
 
 export interface EstoqueEmbriaoItem {
+  estoqueAnterior?: boolean // Entrada de saldo anterior sem produção vinculada
   id: string
   clienteId: string
   data?: string
@@ -267,6 +268,14 @@ export interface CustoProducao {
 
 export interface LinhaRelatorioTransferenciaEditavel {
   id: string
+  doadoraId?: string
+  touroId?: string
+  origemProducaoId?: string
+  clienteDestinoNome?: string
+  profissionalId?: string
+  observacao?: string
+  ordemOriginal?: number
+  novaTransferencia?: boolean
   transferenciaId?: string
   data: string
   cliente: string

@@ -66,6 +66,14 @@ function Sistema({perfil}:{perfil:PerfilAcesso}){
     return {periodoRascunho:'ANO',anoRascunho:'',mesRascunho:mes,profissionalRascunho:'TODOS',filtro:{periodo:'ANO',ano:'',mes,profissionalId:'TODOS'}}
   })
   const dbRef=useRef(db)
+  const tePendencias=useRef(false)
+  const registrarPendenciasTE=useRef((temPendencias:boolean)=>{tePendencias.current=temPendencias}).current
+  function confirmarSaidaTE(){
+    if(!tePendencias.current)return true
+    if(!confirm('Existem alterações de transferências não salvas. Sair e descartar estas alterações?'))return false
+    tePendencias.current=false
+    return true
+  }
   const atual=meta[page]
 
   useEffect(()=>{
@@ -118,6 +126,7 @@ function completarAspiracoesAntigas(banco: BancoEmbrioGestor): BancoEmbrioGestor
   },[])
 
   function navegar(pageId:PageId){
+    if(pageId!==page&&!confirmarSaidaTE())return
     const f=dashboardFilter.filtro
     if(pageId==='producoes' && f.periodo==='MES') setFiltroProducoes({modo:'MES',ano:f.ano,mes:f.mes})
     else if(pageId==='producoes' && f.periodo==='ANO') setFiltroProducoes({modo:'ANO',ano:f.ano})
@@ -186,9 +195,9 @@ function completarAspiracoesAntigas(banco: BancoEmbrioGestor): BancoEmbrioGestor
   else if(page==='estoque') body=<EstoqueSemen db={db} onChange={atualizar}/>
   else if(page==='estoqueEmbrioes') body=<EstoqueEmbrioes db={db} onChange={atualizar}/>
   else if(page==='movimentacoes') body=<Movimentacoes db={db}/>
-  else if(page==='transferencias') body=<Transferencias db={db} onChange={atualizar} filtroPeriodo={dashboardFilter.filtro}/>
+  else if(page==='transferencias') body=<Transferencias db={db} onChange={atualizar} filtroPeriodo={dashboardFilter.filtro} onPendenciasChange={registrarPendenciasTE}/>
   else if(page==='profissionais') body=<Profissionais db={db} onChange={atualizar}/>
-  else if(page==='relatorioTransferenciaEditavel') body=<RelatorioTransferenciaEditavel db={db} onChange={atualizar}/>
+  else if(page==='relatorioTransferenciaEditavel') body=<RelatorioTransferenciaEditavel db={db} onChange={atualizar} onPendenciasChange={registrarPendenciasTE}/>
   else if(page==='relatorios') body=<Relatorios db={db} filtroPeriodo={dashboardFilter.filtro}/>
   else if(page==='mapa') body=<RelatorioMapa db={db}/>
   else if(page==='custos') body=<CustosProducao db={db} onChange={atualizar}/>
@@ -201,6 +210,7 @@ function completarAspiracoesAntigas(banco: BancoEmbrioGestor): BancoEmbrioGestor
   else body=<Placeholder titulo={atual.titulo} descricao={atual.descricao}/>
 
   function sair(){
+    if(!confirmarSaidaTE())return
     signOutLocal()
     window.location.reload()
   }
