@@ -3,13 +3,14 @@ import { compararReceptoras } from '../services/transferenciasEdicao'
 import { chaveServicoTE, nomeDestinoTE, dataDiagnosticoComum } from '../services/transferenciasLote'
 import { ClearableDateInput } from '../components/ClearableDateInput'
 import { useMemo, useState } from 'react'
-import type { BancoEmbrioGestor, Transferencia } from '../types/domain'
+import type { BancoEmbrioGestor, Transferencia, LinhaRelatorioTransferenciaEditavel } from '../types/domain'
 import { Modal, SearchBar } from '../components/CrudUI'
-import { dataRelatorio, quantidadeRelatorios, relatoriosPorData } from '../services/relatoriosPorData'
+import { dataRelatorio, quantidadeRelatorios, relatoriosPorData, clientesDosRelatorios } from '../services/relatoriosPorData'
 import type { TipoPeriodoRelatorio as TipoPeriodo, TipoRelatorioDiario } from '../services/relatoriosPorData'
+import { linhaSomenteRelatorio } from '../services/relatoriosCampo'
 import './Relatorios.css'
 
-type RelatorioSelecionado={clienteId:string;tipo:TipoRelatorioDiario;data:string}|{clienteId:string;tipo:'estoques'}
+type RelatorioSelecionado={clienteId:string;tipo:TipoRelatorioDiario;data:string}|{clienteId:string;tipo:'estoques'}|{clienteId:string;tipo:'salvo';data:string;salvoId:string}
 
 const n=(v:any)=>Math.max(0,Number(v)||0)
 const br=(d?:string)=>d?dataRelatorio(d).split('-').reverse().join('/'):'—'
@@ -38,7 +39,7 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
   const fantasia=empresa?.nomeFantasia||nomeEmpresa
   const enderecoEmpresa=empresa?.endereco||'AV. General Osório, 797, sala 01, Francisco Beltrão - PR'
 
-  const clientes=[...db.clientes].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'))
+  const clientes=clientesDosRelatorios(db)
 
   function mudarTipo(v:TipoPeriodo){
     setTipoPeriodo(v)
@@ -46,7 +47,7 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
     setDataAberta(null)
   }
 
-  function clienteNome(id:string){return db.clientes.find(c=>c.id===id)?.nome||'—'}
+  function clienteNome(id:string){return clientes.find(c=>c.id===id)?.nome||'—'}
   function doadora(id:string){return db.doadoras.find(d=>d.id===id)}
   function touro(id?:string){return db.touros.find(t=>t.id===id)}
   function racaD(id:string){
@@ -60,7 +61,7 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
 
   function contagensCliente(clienteId:string){
     const dias=porCliente.get(clienteId)||[]
-    const temEstoque=db.estoque.some(x=>x.clienteId===clienteId)||db.estoqueEmbrioes.some(x=>x.clienteId===clienteId&&n(x.quantidade)>0)
+    const temEstoque=!clientes.find(c=>c.id===clienteId)?.campoAvulso&&(db.estoque.some(x=>x.clienteId===clienteId)||db.estoqueEmbrioes.some(x=>x.clienteId===clienteId&&n(x.quantidade)>0))
     return {dias,estoques:temEstoque?1:0,total:dias.reduce((s,d)=>s+quantidadeRelatorios(d),0)+(temEstoque?1:0)}
   }
   function secaoProducao(clienteId:string,data:string){
@@ -79,8 +80,10 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
   }
 
   const dados=relatorio&&relatorio.tipo!=='estoques'
-    ? (porCliente.get(relatorio.clienteId)?.find(d=>d.data===relatorio.data)||{data:relatorio.data,prods:[],tes:[]})
-    : relatorio?{data:'',prods:[],tes:[]}:null
+    ? (porCliente.get(relatorio.clienteId)?.find(d=>d.data===relatorio.data)||{data:relatorio.data,prods:[],tes:[],salvos:[]})
+    : relatorio?{data:'',prods:[],tes:[],salvos:[]}:null
+
+  const salvoSelecionado=relatorio?.tipo==='salvo'?dados?.salvos.find(s=>s.relatorio.id===relatorio.salvoId):undefined
 
   function agruparData<T extends {data:string;ordem?:number}>(itens:T[]){
     const mp=new Map<string,T[]>()
@@ -91,13 +94,13 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
   }
 
   function imprimir(){
-    const cliente=db.clientes.find(c=>c.id===relatorio?.clienteId);const fazenda=(nomeClienteRelatorio||cliente?.propriedade||cliente?.nome||'Fazenda').replace(/[\\/:*?"<>|]/g,'-');const data=(relatorio&&relatorio.tipo!=='estoques'?relatorio.data:periodoPadrao('dia')).replace(/[^0-9-]/g,'-');const tituloAnterior=document.title;document.title=`${fazenda}_${data}_${relatorio?.tipo||'Relatorio'}`;window.addEventListener('afterprint',()=>{document.title=tituloAnterior},{once:true});
+    const cliente=clientes.find(c=>c.id===relatorio?.clienteId);const fazenda=(nomeClienteRelatorio||cliente?.propriedade||cliente?.nome||'Fazenda').replace(/[\\/:*?"<>|]/g,'-');const data=(relatorio&&relatorio.tipo!=='estoques'?relatorio.data:periodoPadrao('dia')).replace(/[^0-9-]/g,'-');const tituloAnterior=document.title;document.title=`${fazenda}_${data}_${relatorio?.tipo==='salvo'?'Transferencia_Salva':relatorio?.tipo||'Relatorio'}`;window.addEventListener('afterprint',()=>{document.title=tituloAnterior},{once:true});
     window.print()
   }
 
   function RelatorioConteudo(){
     if(!relatorio||!dados)return null
-    const cliente=db.clientes.find(c=>c.id===relatorio.clienteId)
+    const cliente=clientes.find(c=>c.id===relatorio.clienteId)
     if(!cliente)return null
 
     const dataSelecionada=relatorio.tipo!=='estoques'?relatorio.data:''
@@ -182,6 +185,33 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
       </div>
     }
 
+    if(relatorio.tipo==='salvo'){
+      if(!salvoSelecionado)return <div className="note-box">Relatório salvo não localizado nesta data.</div>
+      const {relatorio:salvo,linhas}=salvoSelecionado
+      const grupos=new Map<string,LinhaRelatorioTransferenciaEditavel[]>()
+      for(const l of linhas){
+        const destino=l.clienteDestinoNome||salvo.nomeRelatorio||cliente.nome
+        const itens=grupos.get(destino)||[];itens.push(l);grupos.set(destino,itens)
+      }
+      const prenhas=linhas.filter(l=>diagnosticoPrenha(l.diagnostico)).length
+      const vazias=linhas.filter(l=>diagnosticoVazia(l.diagnostico)).length
+      const livres=linhas.filter(linhaSomenteRelatorio).length
+      return <div className="legacy-report-sheet">{head}<h2 className="legacy-report-title">RELATÓRIO DE TRANSFERÊNCIA DE EMBRIÕES</h2>
+        {livres>0&&<div className="legacy-note">Controle de campo: {livres} linha(s) de acasalamento livre, sem movimentação de estoque.</div>}
+        {[...grupos.entries()].map(([destino,itens])=>{
+          const dg=dataDiagnosticoComum(itens)
+          return <div key={destino}><div className="legacy-date-title">DESTINO: {destino} | DIAGNÓSTICO: {dg.mista?[...new Set(itens.map(l=>br(l.dataDiagnostico)))].join(', '):br(dg.valor)}</div>
+            <table className="legacy-table"><thead><tr><th>Nº</th><th>RECEPTORA</th><th>DOADORA</th><th>RAÇA D.</th><th>TOURO</th><th>RAÇA T.</th><th>ESTÁGIO</th><th>GRAU D7</th><th>OVÁRIO + CL</th><th>CL CAV.</th><th>EMBRIÃO</th><th>DG</th><th>PROFISSIONAL</th><th>OBSERVAÇÕES</th></tr></thead>
+              <tbody>{itens.map((l,i)=><tr key={l.id}><td>{i+1}</td><td>{l.receptora}</td><td>{l.doadora}</td><td>{l.racaDoadora}</td><td>{l.touro}</td><td>{l.racaTouro}</td><td>{l.estagioD7}</td><td>{l.grauD7}</td><td>{l.ovario}{l.grauCL}</td><td>{l.clCavitario}</td><td>{l.destino==='Fresco'?'FRESCO':l.destino}</td><td>{normalizarDiagnostico(l.diagnostico)||'Pendente'}</td><td>{db.profissionais.find(p=>p.id===l.profissionalId)?.nome||''}</td><td>{l.observacao||''}</td></tr>)}</tbody></table>
+          </div>
+        })}
+        <div className="legacy-grand"><b>TOTAL DE LINHAS DO RELATÓRIO:</b> {linhas.length} | {prenhas} prenhas | {vazias} vazias | {pct(prenhas,prenhas+vazias)} prenhez</div>
+        {salvo.obs&&<div className="legacy-note"><b>OBSERVAÇÃO DO RELATÓRIO SALVO:</b> {salvo.obs}</div>}
+        {obsRelatorio&&<div className="legacy-note"><b>OBSERVAÇÃO ADICIONAL:</b> {obsRelatorio}</div>}
+        <Rodape/>
+      </div>
+    }
+
     if(relatorio.tipo==='transferencia'){
       const porServico=new Map<string,{data:string;destino:string;itens:Transferencia[]}>()
       for(const t of dados.tes as Transferencia[]){
@@ -230,7 +260,7 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
   const q=busca.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
   const clientesVisiveis=clientes.filter(c=>{
     const cont=contagensCliente(c.id)
-    const txt=`${c.nome} ${c.propriedade||''} ${c.municipio||''} produção congelamento transferência estoques ${cont.total}`.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+    const txt=`${c.nome} ${c.propriedade||''} ${c.municipio||''} produção congelamento transferência campo relatório salvo estoques ${cont.total}`.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
     return !q||txt.includes(q)
   })
 
@@ -258,7 +288,7 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
           const cont=contagensCliente(c.id)
           return <div className={`donor-client-card ${aberto?'is-open':''}`} key={c.id}>
             <button className="donor-client-button" onClick={()=>{if(!busca){setClienteAberto(aberto?null:c.id);setDataAberta(null)}}}>
-              <span className="donor-folder-icon">▰</span><span className="donor-client-main"><strong>{c.nome}</strong><small>{c.propriedade||c.municipio||'Cliente'}</small></span><span className="donor-folder-count">{cont.total}</span>
+              <span className="donor-folder-icon">▰</span><span className="donor-client-main"><strong>{c.nome}</strong><small>{c.campoAvulso?'Relatórios de campo — sem cadastro':c.propriedade||c.municipio||'Cliente'}</small></span><span className="donor-folder-count">{cont.total}</span>
             </button>
             {aberto&&<div className="donor-open-content"><div className="donor-open-head"><div><strong>{c.nome}</strong><span>{cont.total} relatório(s) disponível(is)</span></div>{!busca&&<button className="btn small" onClick={()=>{setClienteAberto(null);setDataAberta(null)}}>Voltar aos clientes</button>}</div>
               <div className="report-date-folders">
@@ -270,7 +300,7 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
                   return <div className="report-date-folder" key={dia.data}>
                     <button type="button" className="donor-client-button" aria-expanded={aberta} onClick={()=>setDataAberta(aberta?null:{clienteId:c.id,data:dia.data})}>
                       <span className="donor-folder-icon" aria-hidden="true">▰</span>
-                      <span className="donor-client-main"><strong>{br(dia.data)}</strong><small>{categorias.filter(cat=>disponiveis[cat.tipo]).map(cat=>cat.nome).join(' · ')}</small></span>
+                      <span className="donor-client-main"><strong>{br(dia.data)}</strong><small>{[...categorias.filter(cat=>disponiveis[cat.tipo]).map(cat=>cat.nome),...(dia.salvos.length?['Relatórios salvos']:[])].join(' · ')}</small></span>
                       <span className="donor-folder-count">{quantidadeRelatorios(dia)}</span>
                       <span className="report-date-chevron" aria-hidden="true">{aberta?'▴':'▾'}</span>
                     </button>
@@ -278,12 +308,16 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
                       <button type="button" key={cat.tipo} className="report-category-card" onClick={()=>{setNomeClienteRelatorio(c.nome);setRelatorio({clienteId:c.id,tipo:cat.tipo,data:dia.data})}}>
                         <span className="report-category-icon" aria-hidden="true">▰</span><span className="report-category-main"><strong>{cat.nome}</strong><small>{cat.descricao}</small></span>
                       </button>
-                    )}</div>}
+                    )}
+                    {dia.salvos.map(({relatorio:salvo,linhas})=><button type="button" key={salvo.id} className="report-category-card" onClick={()=>{setNomeClienteRelatorio(salvo.nomeRelatorio||c.nome);setRelatorio({clienteId:c.id,tipo:'salvo',data:dia.data,salvoId:salvo.id})}}>
+                      <span className="report-category-icon" aria-hidden="true">▰</span><span className="report-category-main"><strong>{linhas.some(linhaSomenteRelatorio)?'Transferência de campo (salvo)':'Transferência editável (salvo)'}</strong><small>{salvo.nomeRelatorio} · {linhas.length} linha(s) · salvo em {new Date(salvo.criadoEm).toLocaleDateString('pt-BR')}</small></span>
+                    </button>)}</div>}
+
                   </div>
                 })}
-                <button type="button" className="report-category-card report-current-stock" onClick={()=>{setNomeClienteRelatorio(c.nome);setRelatorio({clienteId:c.id,tipo:'estoques'})}}>
+                {!c.campoAvulso&&<button type="button" className="report-category-card report-current-stock" onClick={()=>{setNomeClienteRelatorio(c.nome);setRelatorio({clienteId:c.id,tipo:'estoques'})}}>
                   <span className="report-category-icon" aria-hidden="true">▰</span><span className="report-category-main"><strong>Estoques atuais</strong><small>Sêmen e embriões disponíveis (independente da data)</small></span><span className="donor-folder-count">{cont.estoques}</span>
-                </button>
+                </button>}
               </div>
             </div>}
           </div>
@@ -294,7 +328,7 @@ export function Relatorios({db,filtroPeriodo}:{db:BancoEmbrioGestor,filtroPeriod
 
     {relatorio&&<Modal title={`Relatório — ${clienteNome(relatorio.clienteId)} — ${relatorio.tipo==='estoques'?'Estoque atual':br(relatorio.data)}`} onClose={()=>setRelatorio(null)}>
       <div className="legacy-filter-row no-print">
-        <label><span>Cliente cadastrado (fonte dos dados)</span><input value={clienteNome(relatorio.clienteId)} disabled/></label>
+        <label><span>{clientes.find(c=>c.id===relatorio.clienteId)?.campoAvulso?"Nome informado (relatório de campo)":"Cliente cadastrado (fonte dos dados)"}</span><input value={clienteNome(relatorio.clienteId)} disabled/></label>
         <label><span>Nome do cliente que aparecerá no relatório</span><input value={nomeClienteRelatorio} onChange={e=>setNomeClienteRelatorio(e.target.value)}/></label>
       </div>
       <div className="legacy-report-actions no-print"><button className="btn primary" onClick={imprimir}>Exportar em PDF / Imprimir</button></div>

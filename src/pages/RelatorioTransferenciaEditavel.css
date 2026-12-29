@@ -1,0 +1,61 @@
+/* Somente a planilha editável, sem alterar a transferência normal. */
+.editable-transfer-report .te-campo-compacta .te-campo-extra { display:none; }
+.editable-transfer-report .te-campo-compacta.te-campo-extras-abertos .te-campo-extra { display:table-cell; }
+.editable-transfer-report .te-campo-origem {
+  display:flex; align-items:center; min-height:38px; padding:6px 8px;
+  border:1px solid #d7e1e7; border-radius:7px;
+  color:#536a79; background:#f7fafc; font-size:12px;
+}
+.editable-transfer-report .te-campo-acoes { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+.editable-transfer-report .te-campo-mais { margin-top:4px; }
+.editable-transfer-report .te-campo-mais summary { cursor:pointer; font-size:12px; color:#536a79; padding:4px 0; }
+.editable-transfer-report .te-campo-mais[open] { display:grid; gap:5px; }
+.editable-transfer-report .te-profissional-servico { flex:0 1 200px; }
+@media screen {
+  .editable-transfer-report.transfer-date-design .te-campo-compacta {
+    table-layout:fixed; width:100%; min-width:1540px; max-width:none;
+  }
+  .editable-transfer-report.transfer-date-design .te-campo-compacta.te-campo-extras-abertos { min-width:1840px; }
+  .editable-transfer-report.transfer-date-design .te-campo-compacta td,
+  .editable-transfer-report.transfer-date-design .te-campo-compacta th {
+    width:auto!important; min-width:0!important; max-width:none!important;
+    padding:5px 6px; vertical-align:top; white-space:normal;
+  }
+  .editable-transfer-report.transfer-date-design .te-campo-compacta th:nth-child(1) { width:125px!important; }
+  .editable-transfer-report.transfer-date-design .te-campo-compacta th:nth-child(2),
+  .editable-transfer-report.transfer-date-design .te-campo-compacta th:nth-child(3) { width:150px!important; }
+  .editable-transfer-report.transfer-date-design .te-campo-compacta th:nth-child(4) { width:92px!important; }
+  .editable-transfer-report.transfer-date-design .te-campo-compacta th:nth-child(5) { width:190px!important; }
+  .editable-transfer-report.transfer-date-design .te-campo-compacta th:nth-child(6),
+  .editable-transfer-report.transfer-date-design .te-campo-compacta th:nth-child(7) { width:88px!important; }
+  .editable-transfer-report.transfer-date-design .te-campo-compacta th:nth-child(8) { width:105px!important; }
+  .editable-transfer-report.transfer-date-design .te-campo-compacta th:nth-child(9) { width:118px!important; }
+  .editable-transfer-report.transfer-date-design .te-campo-compacta th:nth-child(10) { width:145px!important; }
+  .editable-transfer-report.transfer-date-design .te-campo-compacta th:nth-child(11) { width:155px!important; }
+  .editable-transfer-report.transfer-date-design .te-campo-compacta th:nth-child(12) { width:134px!important; }
+  .editable-transfer-report.transfer-date-design .te-campo-compacta th.te-campo-extra { width:100px!important; }
+  .editable-transfer-report.transfer-date-design .te-campo-compacta input,
+  .editable-transfer-report.transfer-date-design .te-campo-compacta select { width:100%; min-width:0; max-width:100%; }
+  .editable-transfer-report.transfer-date-design .te-campo-compacta select { padding-right:20px; }
+}
+@media (max-width:740px) {
+  .editable-transfer-report .te-profissional-servico { flex:1 1 100%; }
+  .editable-transfer-report .te-campo-mais summary { font-size:14px; min-height:44px; display:flex; align-items:center; }
+  .editable-transfer-report .te-campo-acoes button { flex:1 1 100%; }
+}
+@media print {
+  .editable-transfer-report .te-campo-compacta .te-campo-extra { display:table-cell!important; }
+  .editable-transfer-report.transfer-date-design .te-campo-compacta { min-width:0!important; width:100%!important; }
+}
+
+/* Nome livre não depende de um cadastro nem de um menu de sugestões do Safari. */
+.editable-transfer-report .te-cliente-vinculo { min-width:0; }
+.editable-transfer-report .editable-report-filter .te-cliente-mobile { display:none; }
+@media (max-width:900px), (pointer:coarse) {
+  .editable-transfer-report .editable-report-filter .te-cliente-desktop { display:none; }
+  .editable-transfer-report .editable-report-filter .te-cliente-mobile { display:flex; }
+  .editable-transfer-report .editable-report-filter .te-nome-livre input,
+  .editable-transfer-report .editable-report-filter .te-cliente-mobile select {
+    font-size:16px; min-height:44px; width:100%; min-width:0;
+  }
+}
